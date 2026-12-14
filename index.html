@@ -71,18 +71,31 @@ input[type=range]{width:100%}
 table.t{width:100%;border-collapse:collapse;font-size:14px}table.t th,table.t td{padding:7px 4px;border-top:1px solid var(--line);text-align:left}table.t th{color:var(--sub);font-weight:600;border-top:0}table.t td.n{text-align:right;font-variant-numeric:tabular-nums}
 .auto{font-size:11px;color:var(--blue);font-weight:700;background:#e7f1fb;border-radius:99px;padding:1px 7px}
 body.tv{background:#0b1220;color:#e5e7eb}body.tv header,body.tv nav{display:none}body.tv main{max-width:none;padding:1.4vw}
-.tvw{display:grid;grid-template-columns:repeat(4,1fr);gap:1vw;font-size:1.4vw}
-.tvc{background:#131c2e;border-radius:1vw;padding:1vw 1.3vw}.tvc h3{margin:0 0 .5vw;font-size:1.3vw;color:#94a3b8;font-weight:600}
-.tvbig{font-size:3.8vw;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}.tvbig small{font-size:1.6vw;color:#94a3b8;font-weight:600}
-.tvrow{display:flex;align-items:center;gap:1vw;margin:.4vw 0}.tvbar{flex:1;height:1.1vw;background:#1f2a40;border-radius:99px;overflow:hidden}.tvbar i{display:block;height:100%;background:#fb923c}
-.tvtop{display:flex;align-items:center;gap:2vw;margin-bottom:1vw}.tvtop h1{margin:0;font-size:2.6vw;flex:1}.tvclock{font-size:2.6vw;font-weight:800;font-variant-numeric:tabular-nums}
+.tvw{display:grid;grid-template-columns:repeat(4,1fr);gap:.8vw;font-size:1.4vw}
+.tvc{background:#131c2e;border-radius:1vw;padding:.75vw 1.2vw}.tvc h3{margin:0 0 .5vw;font-size:1.3vw;color:#94a3b8;font-weight:600}
+.tvbig{font-size:3.4vw;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}.tvbig small{font-size:1.6vw;color:#94a3b8;font-weight:600}
+.tvrow{display:flex;align-items:center;gap:1vw;margin:.25vw 0}.tvbar{flex:1;height:1.1vw;background:#1f2a40;border-radius:99px;overflow:hidden}.tvbar i{display:block;height:100%;background:#fb923c}
+.tvtop{display:flex;align-items:center;gap:2vw;margin-bottom:.6vw}.tvtop h1{margin:0;font-size:2.6vw;flex:1}.tvclock{font-size:2.6vw;font-weight:800;font-variant-numeric:tabular-nums}
 .tvnote{grid-column:1/-1;background:#fb923c;color:#111;border-radius:1vw;padding:.7vw 1.3vw;font-size:1.8vw;font-weight:800}
 .tvx{position:fixed;right:1vw;bottom:1vw;opacity:.25;background:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}.tvx:hover{opacity:1}
 .search{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+/* 장갑 모드: 장갑 낀 손으로도 누르게 단추를 크게 */
+.hbtn{border:1px solid rgba(255,255,255,.4);background:none;color:#fff;border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700}
+.hbtn.on{background:#fff;color:var(--ink)}
+body.gloves button.b{padding:15px 18px;font-size:18px}body.gloves button.b.sm{padding:12px 14px;font-size:16px}body.gloves button.b.big{padding:30px 10px;font-size:26px}
+body.gloves nav button{padding:14px 0 12px;font-size:15px}body.gloves nav button b{font-size:28px}body.gloves main{padding-bottom:130px}
+body.gloves .row{padding:16px 0}body.gloves label.f input,body.gloves label.f select,body.gloves label.f textarea{padding:16px;font-size:20px}body.gloves .seg button{padding:14px}
+/* 이상 알람·시간대 그래프·작업 표준서 */
+.alarm{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;margin-bottom:8px;font-weight:700;font-size:15px;cursor:pointer}
+.alarm.bad{background:#fdecec;color:var(--bad)}.alarm.warn{background:#fff4e0;color:#8a4b00}.alarm.ok{background:#e6f4ea;color:var(--ok);cursor:default}
+.stdnote{background:#fff4e0;color:#5c3200;border-left:6px solid var(--warn);border-radius:10px;padding:12px 14px;font-size:20px;font-weight:700;white-space:pre-line;margin-bottom:10px}
+.stdimg{width:100%;max-height:340px;object-fit:contain;border-radius:10px;border:1px solid var(--line);display:block;background:#fff;cursor:zoom-in}
+.tvc .al{font-size:1.35vw;font-weight:800;padding:.35vw .7vw;border-radius:.6vw;margin:.3vw 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvc .al.bad{background:#7f1d1d;color:#fecaca}.tvc .al.warn{background:#713f12;color:#fde68a}
 </style>
 </head>
 <body>
-<header><h1>철판공장 장부</h1><small id="today"></small></header>
+<header><h1>철판공장 장부</h1><button class="hbtn" id="glv" onclick="toggleGloves()">장갑 모드</button><small id="today"></small></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
@@ -94,10 +107,10 @@ const KEY = 'steelfactory_db_v1';
 const today = () => new Date().toLocaleDateString('sv-SE');
 const now = () => new Date().toISOString();
 const PROCESSES = ['절단','절곡','용접','도장','검사','출하'];
-function blankDb(){return {orders:[],jobs:[],stock:[],moves:[],logs:[],photos:[],counts:{},diary:{},downs:[],tv:{hideClient:true,note:''},machines:[{id:'M1',name:'레이저 절단기'},{id:'M2',name:'샤링기'},{id:'M3',name:'절곡기'},{id:'M4',name:'프레스'},{id:'M5',name:'용접기'}],seq:{O:0,W:0,S:0}}}
+function blankDb(){return {orders:[],jobs:[],stock:[],moves:[],logs:[],photos:[],counts:{},diary:{},downs:[],tv:{hideClient:true,note:''},cfg:{badLimit:3,idleMin:10,sound:false},live:{},machines:[{id:'M1',name:'레이저 절단기'},{id:'M2',name:'샤링기'},{id:'M3',name:'절곡기'},{id:'M4',name:'프레스'},{id:'M5',name:'용접기'}],seq:{O:0,W:0,S:0}}}
 let db;
 try{db = JSON.parse(localStorage.getItem(KEY)) || blankDb()}catch(e){db = blankDb()}
-function fixDb(){const b=blankDb();for(const k of ['diary','downs','tv'])if(db[k]==null)db[k]=b[k]}fixDb();
+function fixDb(){const b=blankDb();for(const k of ['diary','downs','tv','cfg','live'])if(db[k]==null)db[k]=b[k];for(const k in b.cfg)if(db.cfg[k]==null)db.cfg[k]=b.cfg[k]}fixDb();
 let saveTimer;
 function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('저장 공간이 꽉 찼어요. 사진을 지우거나 백업 후 정리하세요')}},150)}
 function code(p){db.seq[p]=(db.seq[p]||0)+1;return p+'-'+String(db.seq[p]).padStart(4,'0')}
@@ -114,7 +127,9 @@ const TABS=[['home','▦','현황'],['orders','₩','주문'],['jobs','⚙','작
 let tab='home', sub={};
 function go(t,opt={}){stopAllMedia(t);tab=t;sub=opt;render();window.scrollTo(0,0)}
 function renderNav(){document.getElementById('nav').innerHTML=TABS.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><b>${i}</b>${l}</button>`).join('')}
-function render(){document.body.classList.toggle('tv',tab==='tv');document.getElementById('today').textContent=today()+' · 시험판';renderNav();document.getElementById('app').innerHTML=VIEWS[tab]();AFTER[tab]&&AFTER[tab]()}
+let gloves=localStorage.getItem(KEY+'_gloves')==='1';
+function toggleGloves(){gloves=!gloves;localStorage.setItem(KEY+'_gloves',gloves?'1':'0');render();toast(gloves?'장갑 모드: 단추를 크게 했어요':'장갑 모드를 껐어요')}
+function render(){document.body.classList.toggle('tv',tab==='tv');document.body.classList.toggle('gloves',gloves);document.getElementById('glv').classList.toggle('on',gloves);document.getElementById('today').textContent=today()+' · 시험판';renderNav();document.getElementById('app').innerHTML=VIEWS[tab]();AFTER[tab]&&AFTER[tab]()}
 
 // ───────── 대화상자 ─────────
 function dialog(title, fields, onOk, okText='저장'){
@@ -123,7 +138,8 @@ function dialog(title, fields, onOk, okText='저장'){
     if(x.row) return `<div class="two">${x.row.map(fieldHtml).join('')}</div>`;
     return fieldHtml(x)}).join('')+`<div class="btns" style="justify-content:flex-end;margin-top:6px"><button class="b" value="cancel">취소</button><button class="b key" value="ok">${okText}</button></div>`;
   const d=document.getElementById('dlg');
-  d.onclose=()=>{if(d.returnValue==='ok'){const v={};new FormData(f).forEach((val,k)=>v[k]=val);onOk(v)}};
+  // 누른 그 순간 값을 받아 둠(창 닫힘 신호가 늦게 와도 다음 창 값과 섞이지 않게)
+  d.onclose=null;f.onsubmit=e=>{const ok=e.submitter&&e.submitter.value==='ok';e.preventDefault();f.onsubmit=null;let v=null;if(ok){v={};new FormData(f).forEach((val,k)=>v[k]=val)}d.close(ok?'ok':'cancel');if(v)onOk(v)};
   d.returnValue='';d.showModal();
 }
 function fieldHtml(x){
@@ -139,6 +155,36 @@ function jobProgress(j){return j.plan?Math.min(100,Math.round(j.good/j.plan*100)
 function orderJobs(o){return db.jobs.filter(j=>j.orderId===o.id)}
 function lowStock(){return db.stock.filter(s=>s.min>0&&s.qty<=s.min)}
 
+// ───────── 이상 알람 (불량률·센서 멈춤·납기 지남·재고 부족) ─────────
+function alarms(forTv){const A=[],c=db.cfg,d=today(),hide=forTv&&db.tv.hideClient;
+  const by={};db.logs.filter(l=>onDay(l.t,d)).forEach(l=>{const r=by[l.jobId]||(by[l.jobId]={g:0,b:0});r.g+=Math.max(0,num(l.good));r.b+=num(l.bad)});
+  Object.entries(by).forEach(([id,r])=>{const n=r.g+r.b,p=n?r.b/n*100:0;if(n>=10&&p>num(c.badLimit)){const j=db.jobs.find(x=>x.id===id)||{};A.push({k:'bad:'+id,lv:'bad',m:`불량률 ${p.toFixed(1)}% · ${j.process||''} ${j.code||''} (기준 ${c.badLimit}%)`,go:['jobs',{open:id}]})}});
+  Object.entries(db.live||{}).forEach(([m,x])=>{if(!x||!x.on||!onDay(x.last,d))return;const min=Math.floor((Date.now()-new Date(x.last))/60000);if(min>=num(c.idleMin))A.push({k:'idle:'+m,lv:'warn',m:`${machineName(m)} · 센서 켜졌는데 ${min}분째 안 셈`,go:['sensor']})});
+  db.orders.filter(o=>o.status!=='출하완료'&&o.due&&daysLeft(o.due)<0).forEach(o=>A.push({k:'due:'+o.id,lv:'bad',m:`납기 ${-daysLeft(o.due)}일 지남 · ${hide?'':o.client+' '}${o.item}`,go:['orders',{open:o.id}]}));
+  lowStock().forEach(s=>A.push({k:'low:'+s.id,lv:'warn',m:`재고 부족 · ${stockName(s)} ${fmt(s.qty)}${s.unit}`,go:['stock',{open:s.id}]}));
+  return A}
+let ALS=[];
+function alarmGo(i){const a=ALS[i];if(a)go(a.go[0],a.go[1]||{})}
+function alarmSettings(){const c=db.cfg;dialog('이상 알람 기준',[{row:[{name:'badLimit',label:'불량률 기준(%)',type:'number',value:c.badLimit},{name:'idleMin',label:'센서 멈춤 기준(분)',type:'number',value:c.idleMin}]},{name:'sound',label:'알람 소리',type:'select',value:c.sound?'1':'0',options:[['0','끄기'],['1','켜기 (새 알람이 생기면 삐삐)']]}],v=>{c.badLimit=num(v.badLimit)||3;c.idleMin=num(v.idleMin)||10;c.sound=v.sound==='1';save();if(c.sound)beep();render()})}
+let actx=null,seenAl=null;
+function beep(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume();[0,.35].forEach(s=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+s);o.stop(actx.currentTime+s+.22)})}catch(e){}}
+function checkAlarms(){const ks=new Set(alarms().map(a=>a.k));if(!seenAl){seenAl=ks;return}
+  const fresh=[...ks].some(k=>!seenAl.has(k)),changed=fresh||[...seenAl].some(k=>!ks.has(k));seenAl=ks;
+  if(fresh&&db.cfg.sound)beep();if(changed&&tab==='home'&&!document.getElementById('dlg').open)render()}
+function alarmCard(){const al=ALS=alarms();
+  return `<div class="card"><h2>이상 알람 ${al.length?`<span class="tag bad">${al.length}</span>`:''}<span class="sp"></span><button class="b sm" onclick="alarmSettings()">기준·소리</button></h2>
+  ${al.length?al.map((a,i)=>`<div class="alarm ${a.lv}" onclick="alarmGo(${i})">${a.lv==='bad'?'●':'▲'} ${esc(a.m)}</div>`).join(''):'<div class="alarm ok">✓ 이상 없음</div>'}</div>`}
+
+// ───────── 시간대별 생산·불량 ─────────
+function hourly(d){const g=Array(24).fill(0),b=Array(24).fill(0);db.logs.filter(l=>onDay(l.t,d)).forEach(l=>{const h=new Date(l.t).getHours();g[h]+=Math.max(0,num(l.good));b[h]+=Math.max(0,num(l.bad))});return {g,b}}
+function hourChart(d,dark,H=150){const {g,b}=hourly(d);let a=8,z=17;for(let h=0;h<24;h++)if(g[h]||b[h]){a=Math.min(a,h);z=Math.max(z,h)}
+  if(d===today())z=Math.max(z,new Date().getHours());
+  const hs=[];for(let h=a;h<=z;h++)hs.push(h);const mx=Math.max(1,...hs.map(h=>g[h]+b[h]));
+  const sw=Math.max(40,Math.round(720/hs.length)),W=hs.length*sw,base=H-22,top=16,tc=dark?'#94a3b8':'#6b7280',nowH=d===today()?new Date().getHours():-1;
+  return `<div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:${Math.round(W*.7)}px;height:auto;display:block" font-family="sans-serif">`+hs.map((h,i)=>{const x=i*sw+(sw-28)/2,gh=g[h]/mx*(base-top),bh=b[h]/mx*(base-top),tot=g[h]+b[h];
+    return `${h===nowH?`<rect x="${i*sw+1}" y="0" width="${sw-2}" height="${H}" fill="${dark?'#1f2a40':'#f1f5f9'}" rx="4"/>`:''}<rect x="${x}" y="${base-bh-gh}" width="28" height="${gh}" fill="${dark?'#4ade80':'#2f9e44'}" rx="2"/><rect x="${x}" y="${base-bh}" width="28" height="${bh}" fill="${dark?'#f87171':'#e03131'}"/>${tot?`<text x="${x+14}" y="${base-bh-gh-4}" font-size="11" text-anchor="middle" fill="${dark?'#e5e7eb':'#1f2933'}">${tot}</text>`:''}<text x="${x+14}" y="${H-6}" font-size="11" text-anchor="middle" fill="${tc}">${h}시</text>`}).join('')+`</svg></div>`}
+function hourBadText(d){const {g,b}=hourly(d);const worst=g.map((x,h)=>[h,x+b[h]?b[h]/(x+b[h])*100:0,b[h]]).filter(x=>x[2]).sort((p,q)=>q[1]-p[1])[0];return worst?`불량이 가장 많던 때: ${worst[0]}시 (${worst[1].toFixed(1)}%)`:'오늘 불량 없음'}
+
 // ───────── 현황 ─────────
 const VIEWS={}, AFTER={};
 VIEWS.home=()=>{
@@ -151,13 +197,14 @@ VIEWS.home=()=>{
   const procs=PROCESSES.map(p=>{const js=db.jobs.filter(j=>j.process===p&&j.status!=='완료');return [p,js.length]});
   const maxP=Math.max(1,...procs.map(p=>p[1]));
   return `
-  ${db.orders.length+db.stock.length===0?`<div class="card"><h2>처음 오셨네요</h2><p class="empty">흔한 철판 가공 공장 예시 자료를 넣어 보고, 마음에 들면 지우고 실제 자료로 시작하세요.</p><button class="b key" onclick="seed()">예시 자료 넣기</button></div>`:''}
+  ${db.orders.length+db.stock.length===0?`<div class="card"><h2>처음 오셨네요</h2><p class="empty">흔한 철판 가공 공장 예시 자료를 넣어 보고, 마음에 들면 지우고 실제 자료로 시작하세요.</p><button class="b key" onclick="seed()">예시 자료 넣기</button></div>`:alarmCard()}
   <div class="kpis">
     <div class="kpi"><div class="l">오늘 생산</div><div class="v">${fmt(good)}<small> 개</small></div></div>
     <div class="kpi"><div class="l">오늘 불량률</div><div class="v" style="color:${rate>3?'var(--bad)':'inherit'}">${rate}<small> %</small></div></div>
     <div class="kpi"><div class="l">작업 중</div><div class="v">${running}<small> 건</small></div></div>
     <div class="kpi"><div class="l">납기 3일 안</div><div class="v" style="color:${due.length?'var(--warn)':'inherit'}">${due.length}<small> 건</small></div></div>
   </div>
+  <div class="card"><h2>시간대별 생산·불량 <span class="sp"></span><span class="tag ok">양품</span><span class="tag bad">불량</span></h2>${hourChart(today())}<div class="s" style="font-size:13px;color:var(--sub);margin-top:6px">${hourBadText(today())}</div></div>
   <div class="grid2">
     <div class="card"><h2>납기 챙길 주문</h2>${due.length?due.map(o=>{const d=daysLeft(o.due);return `<div class="row" onclick="go('orders',{open:'${o.id}'})"><div class="main"><div class="t">${esc(o.client)} · ${esc(o.item)}</div><div class="s">${o.code} · ${fmt(o.qty)}개 · 납기 ${o.due}</div></div><span class="tag ${d<0?'bad':d<=1?'bad':'warn'}">${d<0?-d+'일 지남':d===0?'오늘':'D-'+d}</span></div>`}).join(''):'<div class="empty">급한 납기가 없어요</div>'}</div>
     <div class="card"><h2>공정별 남은 작업</h2>${procs.map(([p,n])=>`<div style="display:flex;align-items:center;gap:10px;margin:8px 0"><span style="width:44px;font-size:14px">${p}</span><div class="bar" style="flex:1"><i style="width:${n/maxP*100}%"></i></div><b style="width:28px;text-align:right">${n}</b></div>`).join('')}</div>
@@ -169,6 +216,7 @@ VIEWS.home=()=>{
       <button class="b key" onclick="openTv()">TV 현황판 띄우기</button>
       <button class="b" onclick="tvSettings()">TV 설정</button>
       <button class="b" onclick="go('diary')">오늘 작업일지</button>
+      <button class="b" onclick="alarmSettings()">알람 기준·소리</button>
       <button class="b" onclick="editMachines()">기계 목록 고치기</button>
       <button class="b" onclick="exportJson()">백업 파일 저장</button>
       <button class="b" onclick="importJson()">백업 불러오기</button>
@@ -207,11 +255,56 @@ function orderDetail(o){
   <div class="btns">
     <button class="b key" onclick="makeJobs('${o.id}')">작업지시 만들기</button>
     ${o.status!=='출하완료'?`<button class="b ok" onclick="ship('${o.id}')">출하 완료</button>`:''}
+    <button class="b" onclick="printTraveler('${o.id}')">작업지시서 인쇄</button>
     <button class="b" onclick="editOrder('${o.id}')">고치기</button>
     <button class="b bad" onclick="delOrder('${o.id}')">지우기</button>
   </div></div>
-  <div class="card"><h2>공정 진행</h2>${js.length?js.map(jobRow).join(''):'<div class="empty">작업지시가 아직 없어요</div>'}</div>`;
+  <div class="card"><h2>공정 진행</h2>${js.length?js.map(jobRow).join(''):'<div class="empty">작업지시가 아직 없어요</div>'}</div>
+  ${stdCard(o,true)}
+  ${inputsCard(js.flatMap(j=>(j.inputs||[]).map(x=>({...x,p:j.process,jc:j.code}))),'투입 자재·로트 (원자재 → 제품 추적)')}`;
 }
+// ───────── 작업 표준서 (도면·표준 사진 + 주의사항) ─────────
+function stdCard(o,edit){if(!edit&&!o.stdImg&&!o.stdNote)return '';
+  return `<div class="card"><h2>작업 표준서 <span class="sp"></span>${edit?`<button class="b sm" onclick="stdPhoto('${o.id}')">${o.stdImg?'사진 바꾸기':'＋ 도면·사진'}</button><button class="b sm" onclick="stdText('${o.id}')">주의사항</button>${o.stdImg?`<button class="b sm" onclick="stdDel('${o.id}')">사진 빼기</button>`:''}`:''}</h2>
+  ${o.stdNote?`<div class="stdnote">${esc(o.stdNote)}</div>`:''}
+  ${o.stdImg?`<img class="stdimg" src="${o.stdImg}" onclick="viewImg(this.src)" alt="작업 표준서">`:''}
+  ${!o.stdImg&&!o.stdNote?'<div class="empty">도면이나 잘 된 제품 사진, 주의사항을 붙여 두면 작업 화면에 크게 떠요. 숙련자가 없어도 같은 품질로 하기 위해서예요.</div>':''}</div>`}
+function stdPhoto(id){const o=db.orders.find(x=>x.id===id);const i=document.createElement('input');i.type='file';i.accept='image/*';
+  i.onchange=()=>{const f=i.files[0];if(!f)return;const img=new Image();img.onload=()=>{const w=Math.min(1200,img.width),h=Math.round(img.height/img.width*w);const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(img,0,0,w,h);o.stdImg=c.toDataURL('image/jpeg',0.7);URL.revokeObjectURL(img.src);save();render();toast('표준서 사진을 붙였어요')};img.onerror=()=>toast('그림 파일만 붙일 수 있어요 (PDF는 사진으로 찍어 주세요)');img.src=URL.createObjectURL(f)};i.click()}
+function stdText(id){const o=db.orders.find(x=>x.id===id);dialog('작업 주의사항',[{name:'n',label:'작업자가 꼭 볼 것 (예: 버 제거 필수, 절곡 순서 1→2)',type:'textarea',value:o.stdNote}],v=>{o.stdNote=v.n.trim();save();render()})}
+function stdDel(id){if(!confirm('표준서 사진을 뺄까요?'))return;const o=db.orders.find(x=>x.id===id);delete o.stdImg;save();render()}
+function viewImg(src){const f=document.getElementById('dlgForm'),d=document.getElementById('dlg');f.innerHTML=`<img src="${src}" style="width:100%;display:block;border-radius:8px"><div class="btns" style="justify-content:flex-end;margin-top:10px"><button class="b key" value="cancel">닫기</button></div>`;d.onclose=null;f.onsubmit=null;d.returnValue='';d.showModal()}
+// ───────── 자재 투입 (로트 추적 · 남은 양으로 차감) ─────────
+function inputsCard(ins,title){
+  return `<div class="card"><h2>${title}</h2>${ins.length?`<table class="t"><tr><th>공정</th><th>자재</th><th>로트·코일</th><th>히트</th><th class="n">수량</th></tr>${ins.map(x=>`<tr><td>${esc(x.p||'')}</td><td>${esc(x.name)}<div class="s" style="font-size:12px;color:var(--sub)">${esc(x.code||'')} · ${new Date(x.t).toLocaleDateString('ko-KR')}</div></td><td>${esc(x.lot)||'-'}</td><td>${esc(x.heat)||'-'}</td><td class="n">${fmt(x.qty)}${esc(x.unit||'')}</td></tr>`).join('')}</table>`:'<div class="empty">투입한 자재가 없어요. 작업 화면에서 "자재 투입"을 누르면 재고가 빠지고 로트가 남아요.</div>'}</div>`}
+function inputMat(id){const j=db.jobs.find(x=>x.id===id),o=db.orders.find(x=>x.id===j.orderId)||{};
+  const fit=s=>s.material===o.material&&num(s.thick)===num(o.thick);
+  const cand=db.stock.filter(s=>s.kind!=='완성품').sort((a,b)=>fit(b)-fit(a));
+  if(!cand.length){toast('재고 품목이 없어요. 재고 화면에서 먼저 넣어 주세요');return}
+  dialog(`자재 투입 · ${j.code} ${j.process}`,[
+    {name:'sid',label:'자재 (주문 재질·두께와 맞는 것이 위에)',type:'select',value:cand[0].id,options:cand.map(s=>[s.id,`${stockName(s)} · ${s.kind} · 남은 ${fmt(s.qty)}${s.unit}${s.lot?' · 로트 '+s.lot:''}`])},
+    {row:[{name:'n',label:'쓴 수량',type:'number',value:''},{name:'left',label:'또는 쓰고 남은 수량',type:'number',value:''}]},
+    {row:[{name:'lot',label:'로트·코일 (비우면 재고 것)',value:''},{name:'heat',label:'히트 번호 (비우면 재고 것)',value:''}]}],v=>{
+    const s=db.stock.find(x=>x.id===v.sid);if(!s)return;const byLeft=String(v.left).trim()!=='';
+    const used=byLeft?num(s.qty)-num(v.left):Math.abs(num(v.n));
+    if(byLeft&&num(v.left)>num(s.qty)){toast(`남은 수량이 재고(${fmt(s.qty)}${s.unit})보다 많아요`);return}
+    if(used<=0){toast('쓴 수량을 넣어 주세요');return}
+    const lot=(v.lot||s.lot||'').trim(),heat=(v.heat||s.heat||'').trim();
+    s.qty=num(s.qty)-used;db.moves.push({t:now(),stockId:s.id,delta:-used,memo:`${j.code} ${j.process} 투입`,lot,heat,jobId:j.id});
+    (j.inputs=j.inputs||[]).push({t:now(),stockId:s.id,name:stockName(s),code:s.code,lot,heat,qty:used,unit:s.unit});
+    save();toast(`${stockName(s)} ${fmt(used)}${s.unit} 투입 · 재고에서 뺐어요`);render()},'투입')}
+function lotTrace(q){q=String(q||'').trim().toUpperCase();if(!q)return [];const hit=x=>[x.lot,x.heat].some(v=>String(v||'').toUpperCase().includes(q));
+  return db.jobs.flatMap(j=>(j.inputs||[]).filter(hit).map(x=>({x,j,o:db.orders.find(o=>o.id===j.orderId)||{}})))}
+// ───────── 작업지시서 인쇄 (현장에 붙이는 종이, 바코드 포함, 금액 없음) ─────────
+function printTraveler(id){const o=db.orders.find(x=>x.id===id),js=orderJobs(o).sort((a,b)=>a.step-b.step);const ins=js.flatMap(j=>(j.inputs||[]).map(x=>({...x,p:j.process})));
+  const w=window.open('','_blank');if(!w){toast('새 창이 막혔어요');return}
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>작업지시서 ${o.code}</title><style>body{font-family:-apple-system,"Apple SD Gothic Neo",sans-serif;margin:12mm;font-size:13px;color:#000}h1{font-size:22px;text-align:center;margin:0 0 4mm;letter-spacing:6px}h2{font-size:14px;margin:4mm 0 1mm}table{width:100%;border-collapse:collapse;margin-bottom:3mm}td,th{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:middle}th{background:#eee;white-space:nowrap}.c{font:700 13px monospace;text-align:center}.note{border:2px solid #000;padding:6px 8px;font-size:16px;font-weight:700;white-space:pre-line}img.std{max-width:100%;max-height:90mm;display:block;margin:2mm auto;border:1px solid #999}.s{font-size:11px;color:#444}button{font-size:16px;padding:8px 16px}@media print{button{display:none}}</style></head><body><button onclick="print()">인쇄</button>
+  <h1>작업지시서</h1>
+  <table><tr><th>주문번호</th><td>${o.code}</td><td rowspan="4" style="width:42%">${barcodeSvg(o.code,46)}<div class="c">${o.code}</div></td></tr><tr><th>거래처·품목</th><td>${esc(o.client)} · ${esc(o.item)}</td></tr><tr><th>사양</th><td>${esc(o.material||'')} ${o.thick?esc(o.thick)+'T':''} ${esc(o.size||'')} · ${fmt(o.qty)}개</td></tr><tr><th>납기</th><td>${o.due||'-'}</td></tr></table>
+  ${o.stdNote?`<h2>주의사항</h2><div class="note">${esc(o.stdNote)}</div>`:''}${o.stdImg?`<img class="std" src="${o.stdImg}">`:''}
+  <h2>공정</h2><table><tr><th>공정</th><th style="width:30%">작업번호</th><th>기계</th><th>작업자</th><th>목표</th><th>양품</th><th>불량</th><th>확인</th></tr>${js.map(j=>`<tr><td><b>${j.process}</b></td><td>${barcodeSvg(j.code,30)}<div class="c">${j.code}</div></td><td>${esc(machineName(j.machine))}</td><td>${esc(j.worker||'')}</td><td>${fmt(j.plan)}</td><td></td><td></td><td></td></tr>`).join('')||'<tr><td colspan="8">작업지시가 아직 없어요</td></tr>'}</table>
+  ${ins.length?`<h2>투입 자재</h2><table><tr><th>공정</th><th>자재</th><th>로트·코일</th><th>히트</th><th>수량</th></tr>${ins.map(x=>`<tr><td>${esc(x.p)}</td><td>${esc(x.name)}</td><td>${esc(x.lot||'')}</td><td>${esc(x.heat||'')}</td><td>${fmt(x.qty)}${esc(x.unit||'')}</td></tr>`).join('')}</table>`:''}
+  <div class="s">작업번호 바코드를 장부 카메라 화면에 비추면 그 작업이 바로 열려요. 인쇄 ${new Date().toLocaleString('ko-KR')}</div></body></html>`);w.document.close()}
 function editOrder(id){const o=db.orders.find(x=>x.id===id);dialog('주문 고치기',orderFields(o),v=>{Object.assign(o,v,{qty:num(v.qty),price:num(v.price)});save();render()})}
 function delOrder(id){if(!confirm('이 주문과 딸린 작업지시를 지울까요? 되돌릴 수 없어요'))return;db.jobs=db.jobs.filter(j=>j.orderId!==id);db.orders=db.orders.filter(o=>o.id!==id);save();go('orders')}
 function ship(id){const o=db.orders.find(x=>x.id===id);const open=orderJobs(o).filter(j=>j.status!=='완료').length;if(open&&!confirm(`끝나지 않은 작업이 ${open}건 있어요. 그래도 출하 완료로 할까요?`))return;o.status='출하완료';o.shipped=now();save();toast('출하 완료로 바꿨어요');render()}
@@ -227,12 +320,17 @@ function jobRow(j){const o=db.orders.find(x=>x.id===j.orderId)||{};const p=jobPr
   return `<div class="row" onclick="go('jobs',{open:'${j.id}'})"><div class="main"><div class="t">${j.process} · ${esc(o.client||'')} ${esc(o.item||'')}</div><div class="s">${j.code} · ${machineName(j.machine)} · ${fmt(j.good)}/${fmt(j.plan)}개${j.bad?` · 불량 ${fmt(j.bad)}`:''}</div><div class="bar" style="margin-top:6px"><i style="width:${p}%;background:${j.status==='완료'?'var(--ok)':'var(--key)'}"></i></div></div><span class="tag ${j.status==='완료'?'ok':j.status==='작업중'?'blue':''}">${j.status}</span></div>`}
 VIEWS.jobs=()=>{
   if(sub.open){const j=db.jobs.find(x=>x.id===sub.open);if(j)return jobDetail(j)}
-  const f=sub.f||'남은 일';
-  const list=db.jobs.filter(j=>f==='전체'||(f==='남은 일'?j.status!=='완료':j.process===f)).sort((a,b)=>(a.status==='완료')-(b.status==='완료')||(b.status==='작업중')-(a.status==='작업중')||dueOf(a).localeCompare(dueOf(b))||a.step-b.step);
+  const f=sub.f||'남은 일',mf=jobFilter.m,wf=jobFilter.w;
+  const workers=[...new Set(db.jobs.map(j=>(j.worker||'').trim()).filter(Boolean))].sort();
+  const list=db.jobs.filter(j=>(f==='전체'||(f==='남은 일'?j.status!=='완료':j.process===f))&&(!mf||j.machine===mf)&&(!wf||(j.worker||'').trim()===wf)).sort((a,b)=>(a.status==='완료')-(b.status==='완료')||(b.status==='작업중')-(a.status==='작업중')||dueOf(a).localeCompare(dueOf(b))||a.step-b.step);
   return `<div class="card"><h2>작업지시·실적</h2>
   <div class="btns" style="margin-bottom:8px">${['남은 일',...PROCESSES,'전체'].map(x=>`<button class="b sm ${x===f?'key':''}" onclick="sub.f='${x}';render()">${x}</button>`).join('')}</div>
+  <div class="two" style="margin-bottom:4px"><select class="search" onchange="setJobFilter('m',this.value)"><option value="">모든 기계</option>${db.machines.map(m=>`<option value="${m.id}" ${m.id===mf?'selected':''}>${esc(m.name)}</option>`).join('')}</select><select class="search" onchange="setJobFilter('w',this.value)"><option value="">모든 작업자</option>${workers.map(x=>`<option ${x===wf?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+  ${mf||wf?`<div class="s" style="font-size:12px;color:var(--sub);margin-bottom:4px">이 기기는 ${mf?esc(machineName(mf)):''}${mf&&wf?' · ':''}${wf?esc(wf):''} 일만 보여요 (기계 옆 태블릿용으로 기억해 둬요)</div>`:''}
   ${list.length?list.map(jobRow).join(''):'<div class="empty">작업지시가 없어요. 주문 화면에서 "작업지시 만들기"를 누르세요</div>'}</div>`;
 };
+let jobFilter={m:'',w:''};try{Object.assign(jobFilter,JSON.parse(localStorage.getItem(KEY+'_jobf')||'{}'))}catch(e){}
+function setJobFilter(k,v){jobFilter[k]=v;localStorage.setItem(KEY+'_jobf',JSON.stringify(jobFilter));render()}
 function dueOf(j){return (db.orders.find(o=>o.id===j.orderId)||{}).due||'9999'}
 function jobDetail(j){const o=db.orders.find(x=>x.id===j.orderId)||{};const ph=db.photos.filter(p=>p.jobId===j.id);
   const logs=db.logs.filter(l=>l.jobId===j.id).slice(-8).reverse();
@@ -248,6 +346,8 @@ function jobDetail(j){const o=db.orders.find(x=>x.id===j.orderId)||{};const ph=d
    <div class="two"><button class="b" onclick="go('camera',{mode:'photo',job:'${j.id}'})">불량 사진 찍기</button><button class="b key" onclick="setJob('${j.id}','완료')">■ 작업 완료</button></div>`:''}
   ${j.status==='완료'?`<button class="b" onclick="setJob('${j.id}','작업중')">다시 작업 중으로</button>`:''}
   </div>
+  ${stdCard(o,false)}
+  ${inputsCard((j.inputs||[]).map(x=>({...x,p:j.process})),`투입 자재 <span class="sp"></span><button class="b key sm" onclick="inputMat('${j.id}')">＋ 자재 투입</button>`)}
   <div class="card"><h2>설정</h2>
    <div class="btns"><button class="b" onclick="editJob('${j.id}')">기계·작업자·목표 고치기</button><button class="b" onclick="printLabels([['${j.code}','${esc(j.process)} ${esc(o.client||'')}']])">바코드 표 인쇄</button><button class="b bad" onclick="delJob('${j.id}')">지우기</button></div>
    <div style="color:var(--sub);font-size:14px;margin-top:8px">기계 ${machineName(j.machine)} · 작업자 ${esc(j.worker||'-')}${j.start?` · 시작 ${new Date(j.start).toLocaleString('ko-KR')}`:''}${j.end?` · 완료 ${new Date(j.end).toLocaleString('ko-KR')}`:''}</div></div>
@@ -269,23 +369,35 @@ VIEWS.stock=()=>{
   return `<div class="card"><h2>철판 재고 <span class="sp"></span><button class="b key sm" onclick="newStock()">＋ 품목</button></h2>
   <div class="seg">${['원자재','잔재','완성품'].map(x=>`<button class="${x===k?'on':''}" onclick="sub.k='${x}';render()">${x}</button>`).join('')}</div>
   ${list.length?list.map(s=>`<div class="row" onclick="go('stock',{open:'${s.id}'})"><div class="main"><div class="t">${esc(stockName(s))}</div><div class="s">${s.code} · ${esc(s.loc||'자리 없음')}</div></div><span class="tag ${s.min>0&&s.qty<=s.min?'bad':''}">${fmt(s.qty)} ${esc(s.unit)}</span></div>`).join(''):'<div class="empty">품목이 없어요</div>'}
-  ${list.length?`<div class="btns" style="margin-top:10px"><button class="b" onclick="printLabels(db.stock.filter(s=>s.kind==='${k}').map(s=>[s.code,stockName(s)]))">이 목록 바코드 표 인쇄</button></div>`:''}</div>`;
+  ${list.length?`<div class="btns" style="margin-top:10px"><button class="b" onclick="printLabels(db.stock.filter(s=>s.kind==='${k}').map(s=>[s.code,stockName(s)]))">이 목록 바코드 표 인쇄</button></div>`:''}</div>
+  <div class="card"><h2>로트 추적</h2>
+   <div class="two"><input class="search" id="lq" placeholder="로트·코일·히트 번호" value="${esc(sub.lq||'')}" onkeydown="if(event.key==='Enter'){sub.lq=this.value;render()}" style="margin:0"><button class="b key" onclick="sub.lq=lq.value;render()">어디에 들어갔나 찾기</button></div>
+   ${sub.lq?(()=>{const r=lotTrace(sub.lq);return r.length?`<table class="t" style="margin-top:8px"><tr><th>주문</th><th>공정</th><th>로트·히트</th><th class="n">수량</th></tr>${r.map(({x,j,o})=>`<tr onclick="go('orders',{open:'${o.id}'})" style="cursor:pointer"><td><b>${esc(o.client||'')} · ${esc(o.item||'')}</b><div style="font-size:12px;color:var(--sub)">${o.code||''} · ${j.code} · ${new Date(x.t).toLocaleDateString('ko-KR')}</div></td><td>${esc(j.process)}</td><td>${esc(x.lot||'-')}<br><span style="font-size:12px;color:var(--sub)">${esc(x.heat||'')}</span></td><td class="n">${fmt(x.qty)}${esc(x.unit||'')}</td></tr>`).join('')}</table><div class="s" style="font-size:12px;color:var(--sub);margin-top:6px">${r.length}건 · 줄을 누르면 그 주문이 열려요</div>`:'<div class="empty">이 번호가 들어간 작업이 없어요</div>'})():'<div class="empty" style="font-size:13px">불량·클레임이 나면 자재의 로트나 히트 번호로, 같은 자재가 들어간 주문을 한 번에 찾아요.</div>'}</div>`;
 };
 function stockFields(s={}){return [
   {name:'kind',label:'종류',type:'select',value:s.kind||sub.k||'원자재',options:['원자재','잔재','완성품']},
   {row:[{name:'material',label:'재질',value:s.material||'SS400'},{name:'thick',label:'두께(T)',type:'number',value:s.thick,req:1}]},
   {row:[{name:'w',label:'가로(mm)',type:'number',value:s.w||1219},{name:'h',label:'세로(mm)',type:'number',value:s.h||2438}]},
   {row:[{name:'qty',label:'지금 수량',type:'number',value:s.qty??0},{name:'unit',label:'단위',value:s.unit||'장'}]},
-  {row:[{name:'min',label:'최소 수량(이하면 경고)',type:'number',value:s.min??0},{name:'loc',label:'놓는 자리',value:s.loc}]}]}
+  {row:[{name:'min',label:'최소 수량(이하면 경고)',type:'number',value:s.min??0},{name:'loc',label:'놓는 자리',value:s.loc}]},
+  {row:[{name:'lot',label:'로트·코일 번호',value:s.lot},{name:'heat',label:'히트 번호(밀시트)',value:s.heat}]}]}
 function newStock(){dialog('재고 품목 추가',stockFields(),v=>{const s={id:uid(),code:code('S'),...v,qty:num(v.qty),min:num(v.min)};db.stock.push(s);save();sub.k=s.kind;render()})}
 function stockDetail(s){const mv=db.moves.filter(m=>m.stockId===s.id).slice(-10).reverse();
   return `<div class="card"><h2><button class="b sm" onclick="go('stock',{k:'${s.kind}'})">← 목록</button><span class="sp"></span><span class="tag">${s.kind}</span></h2>
-  <div style="font-size:22px;font-weight:800">${esc(stockName(s))}</div><div style="color:var(--sub);margin:6px 0 12px">${s.code} · ${esc(s.loc||'자리 없음')} · 최소 ${fmt(s.min)}${esc(s.unit)}</div>
+  <div style="font-size:22px;font-weight:800">${esc(stockName(s))}</div><div style="color:var(--sub);margin:6px 0 12px">${s.code} · ${esc(s.loc||'자리 없음')} · 최소 ${fmt(s.min)}${esc(s.unit)}${s.lot?` · 로트 <b>${esc(s.lot)}</b>`:''}${s.heat?` · 히트 <b>${esc(s.heat)}</b>`:''}</div>
   <div class="counter" style="color:${s.min>0&&s.qty<=s.min?'var(--bad)':'inherit'}">${fmt(s.qty)}<span style="font-size:24px"> ${esc(s.unit)}</span></div>
   <div class="two" style="margin:12px 0 8px"><button class="b ok big" onclick="move('${s.id}',1)">＋ 입고</button><button class="b bad big" onclick="move('${s.id}',-1)">－ 사용·출고</button></div>
-  <div class="btns"><button class="b" onclick="editStock('${s.id}')">고치기</button><button class="b" onclick="printLabels([['${s.code}','${esc(stockName(s))}']])">바코드 표 인쇄</button><button class="b bad" onclick="delStock('${s.id}')">지우기</button></div></div>
-  <div class="card"><h2>들고 난 기록</h2>${mv.length?mv.map(m=>`<div class="row"><div class="main"><div class="s">${new Date(m.t).toLocaleString('ko-KR')} ${esc(m.memo||'')}</div></div><span class="tag ${m.delta>0?'ok':'bad'}">${m.delta>0?'+':''}${fmt(m.delta)}</span></div>`).join(''):'<div class="empty">기록이 없어요</div>'}</div>`}
-function move(id,sign){const s=db.stock.find(x=>x.id===id);dialog(sign>0?'입고':'사용·출고',[{name:'n',label:`수량(${s.unit})`,type:'number',value:1,req:1},{name:'memo',label:'메모(거래처·주문번호 등)',value:''}],v=>{const d=sign*Math.abs(num(v.n));s.qty=num(s.qty)+d;db.moves.push({t:now(),stockId:id,delta:d,memo:v.memo});save();toast(`${d>0?'입고':'출고'} ${Math.abs(d)}${s.unit} 기록`);render()})}
+  <div class="btns"><button class="b" onclick="editStock('${s.id}')">고치기</button><button class="b" onclick="printLabels([['${s.code}','${esc(stockName(s))}']${s.lot?`,['${esc(s.lot)}','로트 · ${esc(stockName(s))}']`:''}])">바코드 표 인쇄</button><button class="b bad" onclick="delStock('${s.id}')">지우기</button></div></div>
+  <div class="card"><h2>들고 난 기록</h2>${mv.length?mv.map(m=>`<div class="row"><div class="main"><div class="s">${new Date(m.t).toLocaleString('ko-KR')} ${esc(m.memo||'')}${m.lot?` · 로트 ${esc(m.lot)}`:''}</div></div><span class="tag ${m.delta>0?'ok':'bad'}">${m.delta>0?'+':''}${fmt(m.delta)}</span></div>`).join(''):'<div class="empty">기록이 없어요</div>'}</div>`}
+function move(id,sign){const s=db.stock.find(x=>x.id===id);
+  const f=sign>0?[{name:'n',label:`들어온 수량(${s.unit})`,type:'number',value:1,req:1},{row:[{name:'lot',label:'로트·코일 번호',value:s.lot||''},{name:'heat',label:'히트 번호(밀시트)',value:s.heat||''}]}]
+    :[{row:[{name:'n',label:`쓴 수량(${s.unit})`,type:'number',value:''},{name:'left',label:`또는 남은 수량 (지금 ${fmt(s.qty)})`,type:'number',value:''}]}];
+  f.push({name:'memo',label:'메모(거래처·주문번호 등)',value:''});
+  dialog(sign>0?'입고':'사용·출고',f,v=>{let d;
+    if(sign<0&&String(v.left??'').trim()!==''){if(num(v.left)>num(s.qty)){toast('남은 수량이 지금 재고보다 많아요');return}d=num(v.left)-num(s.qty)}else d=sign*Math.abs(num(v.n));
+    if(!d){toast('수량을 넣어 주세요');return}
+    if(sign>0){if(String(v.lot||'').trim())s.lot=v.lot.trim();if(String(v.heat||'').trim())s.heat=v.heat.trim()}
+    s.qty=num(s.qty)+d;db.moves.push({t:now(),stockId:id,delta:d,memo:v.memo,lot:s.lot||'',heat:s.heat||''});save();toast(`${d>0?'입고':'출고'} ${Math.abs(d)}${s.unit} 기록`);render()})}
 function editStock(id){const s=db.stock.find(x=>x.id===id);dialog('재고 고치기',stockFields(s),v=>{Object.assign(s,v,{qty:num(v.qty),min:num(v.min)});save();render()})}
 function delStock(id){if(!confirm('이 품목을 지울까요?'))return;db.stock=db.stock.filter(s=>s.id!==id);save();go('stock')}
 
@@ -313,7 +425,7 @@ VIEWS.sensor=()=>{
   <div class="card"><h2>기계 타수 세기</h2>
    <div class="seg"><button class="${S.mode==='motion'?'on':''}" onclick="setMode('motion')">폰 흔들림으로</button><button class="${S.mode==='camera'?'on':''}" onclick="setMode('camera')">카메라 움직임으로</button></div>
    <p style="font-size:14px;color:var(--sub);margin:0 0 10px">${S.mode==='motion'?'안 쓰는 폰을 기계 몸체의 <b>움직이지 않는 곳</b>에 테이프로 붙이세요. 기계가 쿵 할 때마다 1회로 셉니다.':'폰을 거치대에 세우고 노란 네모 안에 <b>프레스 램·절곡 날처럼 오르내리는 부분</b>이 들어오게 맞추세요. 움직일 때마다 1회로 셉니다.'}<br><b style="color:var(--bad)">돌아가는 부분·끼임 위험이 있는 곳에는 절대 두지 마세요.</b></p>
-   <label class="f">기계<select onchange="S.machine=this.value;saveSensor()">${db.machines.map(m=>`<option value="${m.id}" ${m.id===S.machine?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+   <label class="f">기계<select onchange="if(S.on){liveSet(S.machine,false);liveSet(this.value,true);save()}S.machine=this.value;saveSensor()">${db.machines.map(m=>`<option value="${m.id}" ${m.id===S.machine?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
    ${S.mode==='camera'?`<div class="cam" style="margin-bottom:10px"><video id="camv" playsinline muted></video><div class="roi"></div></div>`:''}
    <div class="counter" id="cnt">${S.count}</div>
    <div style="text-align:center;color:var(--sub);font-size:13px;margin-bottom:8px">이번에 센 횟수 · 오늘 이 기계 <b id="cntDay">${fmt((db.counts[today()]||{})[S.machine]||0)}</b>회</div>
@@ -341,12 +453,13 @@ async function toggleSensor(){if(S.on){stopSensor();render();return}
       S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}},audio:false});
       S.prev=null;S.timer=setInterval(camTick,100);
     }
-    S.on=true;S.last=0;
+    S.on=true;S.last=0;liveSet(S.machine,true);save();
     try{S.wake=await navigator.wakeLock?.request('screen')}catch(e){}
     render();toast('세기 시작! 화면은 켜 둔 채로 두세요');
   }catch(e){toast(e.message||'시작하지 못했어요');console.warn(e)}
 }
-function stopSensor(){S.lastWall=0;window.removeEventListener('devicemotion',onMotion);clearInterval(S.timer);S.timer=null;if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}try{S.wake&&S.wake.release()}catch(e){}S.wake=null;S.on=false;save()}
+function liveSet(m,on){if(!m)return;db.live[m]={on,last:on?now():((db.live[m]||{}).last||now())}}
+function stopSensor(){liveSet(S.machine,false);S.lastWall=0;window.removeEventListener('devicemotion',onMotion);clearInterval(S.timer);S.timer=null;if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}try{S.wake&&S.wake.release()}catch(e){}S.wake=null;S.on=false;save()}
 function onMotion(e){const a=e.accelerationIncludingGravity||e.acceleration;if(!a||a.x==null)return;const m=Math.hypot(a.x,a.y,a.z);S.g=S.g*0.95+m*0.05;feed(Math.abs(m-S.g))}
 function fakeHit(){feed(S.th.motion*1.8);setTimeout(()=>feed(0.2),60)}
 const camCv=document.createElement('canvas');camCv.width=64;camCv.height=48;const camCtx=camCv.getContext('2d',{willReadFrequently:true});
@@ -355,7 +468,7 @@ function camTick(){const v=document.getElementById('camv');if(!v||v.readyState<2
   for(let i=0;i<cur.length;i++)cur[i]=(d[i*4]*3+d[i*4+1]*4+d[i*4+2])>>3;
   if(S.prev){let s=0;for(let i=0;i<cur.length;i++)s+=Math.abs(cur[i]-S.prev[i]);feed(s/cur.length)}S.prev=cur}
 function feed(v){S.hist.push(v);if(S.hist.length>150)S.hist.shift();const t=performance.now();
-  if(v>S.th[S.mode]&&t-S.last>S.gap[S.mode]){autoDown();S.last=t;S.count++;const d=today();db.counts[d]=db.counts[d]||{};db.counts[d][S.machine]=(db.counts[d][S.machine]||0)+1;save();
+  if(v>S.th[S.mode]&&t-S.last>S.gap[S.mode]){autoDown();S.last=t;S.count++;const d=today();db.counts[d]=db.counts[d]||{};db.counts[d][S.machine]=(db.counts[d][S.machine]||0)+1;liveSet(S.machine,true);save();
     const c=document.getElementById('cnt');if(c){c.textContent=S.count;c.style.color='var(--key)';setTimeout(()=>c.style.color='',150)}
     const cd=document.getElementById('cntDay');if(cd)cd.textContent=fmt(db.counts[d][S.machine])}
   drawGraph()}
@@ -397,6 +510,7 @@ function openCode(c){c=String(c||'').trim().toUpperCase();if(!c)return;
   const s=db.stock.find(x=>x.code===c);if(s){toast(c+' 재고를 열었어요');go('stock',{open:s.id});return}
   const j=db.jobs.find(x=>x.code===c);if(j){toast(c+' 작업을 열었어요');go('jobs',{open:j.id});return}
   const o=db.orders.find(x=>x.code===c);if(o){go('orders',{open:o.id});return}
+  if(db.stock.some(x=>[x.lot,x.heat].some(v=>String(v||'').toUpperCase()===c))||lotTrace(c).length){toast(c+' 로트를 찾았어요');go('stock',{lq:c});return}
   toast(c+' 번호를 찾지 못했어요')}
 function snap(addBad){const v=document.getElementById('cv');if(!v||!v.videoWidth){toast('카메라가 아직 안 켜졌어요');return}
   const c=document.createElement('canvas');const w=640,h=Math.round(v.videoHeight/v.videoWidth*w);c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);
@@ -512,6 +626,7 @@ function exportDiaryCsv(){const days=[...new Set([...Object.keys(db.diary),...db
   days.forEach(d=>{const {D,A,people,workers,hours,over,memo}=diaryText(d);rows.push([d,people,workers,hours,over,A.good,A.bad,A.downs.reduce((a,x)=>a+num(x.min),0),`${(D.safe||[]).length}/${DSAFE.length}`,D.accident||'',memo,D.issue||'',D.ok1?D.ok1.name:'',D.ok2?D.ok2.name:''])});
   download(`철판공장_작업일지_${today()}.csv`,'﻿'+rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv');toast('일지를 저장했어요')}
 
+window.addEventListener('pagehide',()=>{if(S.on){liveSet(S.machine,false);try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}});
 // ───────── TV 현황판 (공개용: 금액 없음, 거래처 이름 숨김 가능) ─────────
 VIEWS.tv=()=>{
   const d=today(),A=diaryAuto(d),D=db.diary[d]||{},cnt=db.counts[d]||{},hide=db.tv.hideClient;
@@ -530,6 +645,8 @@ VIEWS.tv=()=>{
    <div class="tvc"><h3>불량률</h3><div class="tvbig" style="color:${rate>3?'#f87171':'#4ade80'}">${rate}<small> %</small></div></div>
    <div class="tvc"><h3>무사고</h3><div class="tvbig" style="color:#4ade80">${fmt(noAccidentDays())}<small> 일째</small></div></div>
    <div class="tvc"><h3>오늘 안전 점검</h3><div class="tvbig" style="color:${safe===DSAFE.length?'#4ade80':'#fbbf24'}">${safe}<small> / ${DSAFE.length}</small></div></div>
+   <div class="tvc" style="grid-column:span 2"><h3>알람</h3>${(()=>{const al=alarms(true).slice(0,4);return al.length?al.map(a=>`<div class="al ${a.lv}">${a.lv==='bad'?'⛔':'⚠️'} ${esc(a.m)}</div>`).join(''):'<div style="color:#4ade80;font-size:1.6vw">✓ 이상 없음</div>'})()}</div>
+   <div class="tvc" style="grid-column:span 2"><h3>시간대별 생산·불량</h3>${hourChart(d,true,96)}</div>
    <div class="tvc" style="grid-column:span 2"><h3>기계별 오늘 타수</h3>${db.machines.map(m=>`<div class="tvrow"><span style="width:9vw">${esc(m.name)}</span><div class="tvbar"><i style="width:${(cnt[m.id]||0)/maxC*100}%"></i></div><b style="width:6vw;text-align:right">${fmt(cnt[m.id]||0)}</b></div>`).join('')}</div>
    <div class="tvc" style="grid-column:span 2"><h3>공정별 남은 작업</h3>${procs.map(([p,n])=>`<div class="tvrow"><span style="width:5vw">${p}</span><div class="tvbar"><i style="width:${n/maxP*100}%;background:#60a5fa"></i></div><b style="width:4vw;text-align:right">${n}</b></div>`).join('')}</div>
    <div class="tvc" style="grid-column:span 2"><h3>지금 작업 중</h3>${run.length?run.map(x=>{const p=jobProgress(x.j);return `<div class="tvrow"><span style="width:16vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.j.process)} · ${nm(x.o)}</span><div class="tvbar"><i style="width:${p}%;background:#4ade80"></i></div><b style="width:5vw;text-align:right">${p}%</b></div>`}).join(''):'<div style="color:#94a3b8">작업 중인 일이 없어요</div>'}</div>
@@ -548,6 +665,7 @@ setInterval(()=>{if(tab==='tv')render()},15000);
 function seed(){
   const d=n=>{const x=new Date();x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
   [['SS400',1.6,1219,2438,42,20,'A열 1단'],['SS400',2.3,1219,2438,8,15,'A열 2단'],['SS400',3.2,1524,3048,25,10,'B열'],['SUS304',1.2,1219,2438,12,5,'C열'],['EGI',1.0,1219,2438,30,10,'C열 2단']].forEach(([m,t,w,h,q,mn,l])=>db.stock.push({id:uid(),code:code('S'),kind:'원자재',material:m,thick:t,w,h,qty:q,unit:'장',min:mn,loc:l}));
+  [['C24-1107','H4K2215'],['C24-1031','H4J9902'],['C24-1112','H4K3018'],['S24-0920','SH-55812'],['E24-1101','EG-20031']].forEach(([lot,heat],i)=>Object.assign(db.stock[i],{lot,heat}));
   db.stock.push({id:uid(),code:code('S'),kind:'잔재',material:'SS400',thick:3.2,w:600,h:1200,qty:6,unit:'장',min:0,loc:'잔재 선반'});
   const os=[['대성기계','제어반 외함 측판',1.6,'600×800',120,d(2),18000],['한빛산업','브래킷 ㄱ자',3.2,'150×200',800,d(5),2500],['우진테크','덕트 커버',1.0,'900×450',60,d(-1),9000],['서울엘리베이터','SUS 마감판',1.2,'1000×2000',24,d(9),65000]];
   os.forEach(([c,i,t,s,q,du,p])=>{const o={id:uid(),code:code('O'),client:c,item:i,thick:t,size:s,qty:q,due:du,price:p,material:i.startsWith('SUS')?'SUS304':'SS400',status:'생산중',memo:'',created:now()};db.orders.push(o);
@@ -556,7 +674,14 @@ function seed(){
   Object.assign(J(0,'절단'),{good:120,status:'완료',start:now(),end:now()});Object.assign(J(0,'절곡'),{good:74,bad:2,status:'작업중',start:now(),worker:'김반장'});
   Object.assign(J(1,'절단'),{good:310,bad:4,status:'작업중',start:now(),worker:'이주임'});
   Object.assign(J(2,'절단'),{good:60,status:'완료'});Object.assign(J(2,'절곡'),{good:60,status:'완료'});Object.assign(J(2,'검사'),{good:51,bad:1,status:'작업중'});
-  db.logs.push({t:now(),jobId:J(0,'절곡').id,good:74,bad:2,src:'예시'},{t:now(),jobId:J(1,'절단').id,good:310,bad:4,src:'예시'});
+  // 시간대별 기록: 지금부터 55분씩 거슬러 나눠 적음(합계 74/2, 310/4 그대로)
+  // 새벽·이른 아침에 넣으면 그래프가 한 칸에 몰리므로, 그때는 오늘 오후 2시까지 일한 것으로 펼쳐 보여요(예시일 뿐)
+  const t0=new Date();t0.setHours(0,5,0,0);const tEnd=new Date().getHours()>=10?Date.now():new Date().setHours(14,0,0,0);const at=k=>new Date(Math.max(t0.getTime(),tEnd-k*55*60000)).toISOString();
+  [[J(0,'절곡'),[20,1],[18,0],[16,1],[12,0],[8,0]],[J(1,'절단'),[70,1],[66,0],[60,1],[52,1],[40,0],[22,1]]].forEach(([j,...ps])=>ps.forEach(([g,b],k)=>db.logs.push({t:at(ps.length-1-k),jobId:j.id,good:g,bad:b,src:'예시'})));
+  // 자재 투입·로트 (재고 수량은 이미 지금 값이라 그대로 둠)
+  const IN=(j,si,q,ago)=>{const st=db.stock[si],t=new Date(Date.now()-ago*3600000).toISOString();(j.inputs=j.inputs||[]).push({t,stockId:st.id,name:stockName(st),code:st.code,lot:st.lot,heat:st.heat,qty:q,unit:st.unit});db.moves.push({t,stockId:st.id,delta:-q,memo:'작업 투입 '+j.code,lot:st.lot,heat:st.heat,jobId:j.id})};
+  IN(J(0,'절단'),0,22,26);IN(J(1,'절단'),2,9,6);IN(J(2,'절단'),4,8,50);
+  Object.assign(db.orders[0],{stdNote:'절곡 방향 도면 확인 · 버(Burr) 제거 후 절곡 · 구멍 4개 위치 ±0.3 · 첫 물건은 반장 확인',stdImg:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" font-family="sans-serif"><rect width="400" height="300" fill="#fff"/><rect x="80" y="40" width="240" height="200" fill="#eef2f7" stroke="#1e293b" stroke-width="2"/><line x1="80" y1="70" x2="320" y2="70" stroke="#2563eb" stroke-dasharray="6 4"/><line x1="80" y1="210" x2="320" y2="210" stroke="#2563eb" stroke-dasharray="6 4"/>${[[100,90],[300,90],[100,190],[300,190]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="#1e293b" stroke-width="1.5"/>`).join('')}<text x="200" y="30" text-anchor="middle" font-size="13">600</text><text x="62" y="145" text-anchor="middle" font-size="13" transform="rotate(-90 62 145)">800</text><text x="330" y="74" font-size="11" fill="#2563eb">절곡 90°</text><text x="330" y="214" font-size="11" fill="#2563eb">절곡 90°</text><text x="110" y="135" font-size="11">Ø10 × 4</text><text x="200" y="270" text-anchor="middle" font-size="12">제어반 외함 측판 · SS400 t1.6 · Rev.B</text></svg>`)});
   db.orders[3].status='접수';db.jobs=db.jobs.filter(j=>j.orderId!==db.orders[3].id);
   const D=getDiary(today());D.safe=[0,1,2];db.downs.push({id:uid(),d:today(),machine:'M3',from:'',to:'',min:20,reason:'금형·공구 교체',memo:'절곡 금형 V12로 바꿈',auto:false});
   db.tv.note='이번 주 금요일 대성기계 납품 · 안전화 꼭 신어 주세요';
@@ -564,6 +689,7 @@ function seed(){
 
 if(/[?#&]tv\b/.test(location.search+location.hash))tab='tv';
 render();
+checkAlarms();setInterval(checkAlarms,30000);
 </script>
 </body>
 </html>
