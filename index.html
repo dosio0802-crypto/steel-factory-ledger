@@ -13,7 +13,7 @@ header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:
 header h1{font-size:18px;margin:0;flex:1}
 header small{opacity:.7;font-size:12px}
 main{padding:12px 12px 96px;max-width:1100px;margin:0 auto}
-nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav button{border:0;background:none;padding:10px 0 8px;font-size:13px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button b{font-size:20px;line-height:1}
 nav button.on{color:var(--key);font-weight:700}
@@ -66,6 +66,18 @@ canvas.graph{width:100%;height:110px;background:#111827;border-radius:10px;displ
 input[type=range]{width:100%}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+.chk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:16px}
+.chk:first-of-type{border-top:0}.chk input{width:24px;height:24px;accent-color:var(--ok)}
+table.t{width:100%;border-collapse:collapse;font-size:14px}table.t th,table.t td{padding:7px 4px;border-top:1px solid var(--line);text-align:left}table.t th{color:var(--sub);font-weight:600;border-top:0}table.t td.n{text-align:right;font-variant-numeric:tabular-nums}
+.auto{font-size:11px;color:var(--blue);font-weight:700;background:#e7f1fb;border-radius:99px;padding:1px 7px}
+body.tv{background:#0b1220;color:#e5e7eb}body.tv header,body.tv nav{display:none}body.tv main{max-width:none;padding:1.4vw}
+.tvw{display:grid;grid-template-columns:repeat(4,1fr);gap:1vw;font-size:1.4vw}
+.tvc{background:#131c2e;border-radius:1vw;padding:1vw 1.3vw}.tvc h3{margin:0 0 .5vw;font-size:1.3vw;color:#94a3b8;font-weight:600}
+.tvbig{font-size:3.8vw;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}.tvbig small{font-size:1.6vw;color:#94a3b8;font-weight:600}
+.tvrow{display:flex;align-items:center;gap:1vw;margin:.4vw 0}.tvbar{flex:1;height:1.1vw;background:#1f2a40;border-radius:99px;overflow:hidden}.tvbar i{display:block;height:100%;background:#fb923c}
+.tvtop{display:flex;align-items:center;gap:2vw;margin-bottom:1vw}.tvtop h1{margin:0;font-size:2.6vw;flex:1}.tvclock{font-size:2.6vw;font-weight:800;font-variant-numeric:tabular-nums}
+.tvnote{grid-column:1/-1;background:#fb923c;color:#111;border-radius:1vw;padding:.7vw 1.3vw;font-size:1.8vw;font-weight:800}
+.tvx{position:fixed;right:1vw;bottom:1vw;opacity:.25;background:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}.tvx:hover{opacity:1}
 .search{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
 </style>
 </head>
@@ -82,9 +94,10 @@ const KEY = 'steelfactory_db_v1';
 const today = () => new Date().toLocaleDateString('sv-SE');
 const now = () => new Date().toISOString();
 const PROCESSES = ['절단','절곡','용접','도장','검사','출하'];
-function blankDb(){return {orders:[],jobs:[],stock:[],moves:[],logs:[],photos:[],counts:{},machines:[{id:'M1',name:'레이저 절단기'},{id:'M2',name:'샤링기'},{id:'M3',name:'절곡기'},{id:'M4',name:'프레스'},{id:'M5',name:'용접기'}],seq:{O:0,W:0,S:0}}}
+function blankDb(){return {orders:[],jobs:[],stock:[],moves:[],logs:[],photos:[],counts:{},diary:{},downs:[],tv:{hideClient:true,note:''},machines:[{id:'M1',name:'레이저 절단기'},{id:'M2',name:'샤링기'},{id:'M3',name:'절곡기'},{id:'M4',name:'프레스'},{id:'M5',name:'용접기'}],seq:{O:0,W:0,S:0}}}
 let db;
 try{db = JSON.parse(localStorage.getItem(KEY)) || blankDb()}catch(e){db = blankDb()}
+function fixDb(){const b=blankDb();for(const k of ['diary','downs','tv'])if(db[k]==null)db[k]=b[k]}fixDb();
 let saveTimer;
 function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('저장 공간이 꽉 찼어요. 사진을 지우거나 백업 후 정리하세요')}},150)}
 function code(p){db.seq[p]=(db.seq[p]||0)+1;return p+'-'+String(db.seq[p]).padStart(4,'0')}
@@ -97,11 +110,11 @@ const machineName = id => (db.machines.find(m=>m.id===id)||{}).name||'-';
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1800)}
 
 // ───────── 화면 이동 ─────────
-const TABS=[['home','▦','현황'],['orders','₩','주문'],['jobs','⚙','작업'],['stock','▤','재고'],['sensor','〰','센서'],['camera','◉','카메라']];
+const TABS=[['home','▦','현황'],['orders','₩','주문'],['jobs','⚙','작업'],['diary','✎','일지'],['stock','▤','재고'],['sensor','〰','센서'],['camera','◉','카메라']];
 let tab='home', sub={};
 function go(t,opt={}){stopAllMedia(t);tab=t;sub=opt;render();window.scrollTo(0,0)}
 function renderNav(){document.getElementById('nav').innerHTML=TABS.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><b>${i}</b>${l}</button>`).join('')}
-function render(){document.getElementById('today').textContent=today()+' · 시험판';renderNav();document.getElementById('app').innerHTML=VIEWS[tab]();AFTER[tab]&&AFTER[tab]()}
+function render(){document.body.classList.toggle('tv',tab==='tv');document.getElementById('today').textContent=today()+' · 시험판';renderNav();document.getElementById('app').innerHTML=VIEWS[tab]();AFTER[tab]&&AFTER[tab]()}
 
 // ───────── 대화상자 ─────────
 function dialog(title, fields, onOk, okText='저장'){
@@ -153,6 +166,9 @@ VIEWS.home=()=>{
   </div>
   <div class="card"><h2>설정·백업</h2>
     <div class="btns">
+      <button class="b key" onclick="openTv()">TV 현황판 띄우기</button>
+      <button class="b" onclick="tvSettings()">TV 설정</button>
+      <button class="b" onclick="go('diary')">오늘 작업일지</button>
       <button class="b" onclick="editMachines()">기계 목록 고치기</button>
       <button class="b" onclick="exportJson()">백업 파일 저장</button>
       <button class="b" onclick="importJson()">백업 불러오기</button>
@@ -330,7 +346,7 @@ async function toggleSensor(){if(S.on){stopSensor();render();return}
     render();toast('세기 시작! 화면은 켜 둔 채로 두세요');
   }catch(e){toast(e.message||'시작하지 못했어요');console.warn(e)}
 }
-function stopSensor(){window.removeEventListener('devicemotion',onMotion);clearInterval(S.timer);S.timer=null;if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}try{S.wake&&S.wake.release()}catch(e){}S.wake=null;S.on=false;save()}
+function stopSensor(){S.lastWall=0;window.removeEventListener('devicemotion',onMotion);clearInterval(S.timer);S.timer=null;if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}try{S.wake&&S.wake.release()}catch(e){}S.wake=null;S.on=false;save()}
 function onMotion(e){const a=e.accelerationIncludingGravity||e.acceleration;if(!a||a.x==null)return;const m=Math.hypot(a.x,a.y,a.z);S.g=S.g*0.95+m*0.05;feed(Math.abs(m-S.g))}
 function fakeHit(){feed(S.th.motion*1.8);setTimeout(()=>feed(0.2),60)}
 const camCv=document.createElement('canvas');camCv.width=64;camCv.height=48;const camCtx=camCv.getContext('2d',{willReadFrequently:true});
@@ -339,7 +355,7 @@ function camTick(){const v=document.getElementById('camv');if(!v||v.readyState<2
   for(let i=0;i<cur.length;i++)cur[i]=(d[i*4]*3+d[i*4+1]*4+d[i*4+2])>>3;
   if(S.prev){let s=0;for(let i=0;i<cur.length;i++)s+=Math.abs(cur[i]-S.prev[i]);feed(s/cur.length)}S.prev=cur}
 function feed(v){S.hist.push(v);if(S.hist.length>150)S.hist.shift();const t=performance.now();
-  if(v>S.th[S.mode]&&t-S.last>S.gap[S.mode]){S.last=t;S.count++;const d=today();db.counts[d]=db.counts[d]||{};db.counts[d][S.machine]=(db.counts[d][S.machine]||0)+1;save();
+  if(v>S.th[S.mode]&&t-S.last>S.gap[S.mode]){autoDown();S.last=t;S.count++;const d=today();db.counts[d]=db.counts[d]||{};db.counts[d][S.machine]=(db.counts[d][S.machine]||0)+1;save();
     const c=document.getElementById('cnt');if(c){c.textContent=S.count;c.style.color='var(--key)';setTimeout(()=>c.style.color='',150)}
     const cd=document.getElementById('cntDay');if(cd)cd.textContent=fmt(db.counts[d][S.machine])}
   drawGraph()}
@@ -391,10 +407,142 @@ function snap(addBad){const v=document.getElementById('cv');if(!v||!v.videoWidth
 function editMachines(){dialog('기계 목록 (한 줄에 하나)',[{name:'list',label:'기계 이름',type:'textarea',value:db.machines.map(m=>m.name).join('\n')}],v=>{const names=v.list.split('\n').map(s=>s.trim()).filter(Boolean);db.machines=names.map((n,i)=>({id:(db.machines.find(m=>m.name===n)||{}).id||'M'+(Date.now()%100000)+i,name:n}));save();render()})}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function exportJson(){download(`철판공장_백업_${today()}.json`,JSON.stringify(db),'application/json');toast('백업 파일을 저장했어요')}
-function importJson(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.orders||!d.stock)throw 0;if(!confirm('지금 자료를 이 백업으로 바꿀까요?'))return;db=d;save();render();toast('불러왔어요')}catch(e){toast('백업 파일이 아니에요')}};i.click()}
+function importJson(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.orders||!d.stock)throw 0;if(!confirm('지금 자료를 이 백업으로 바꿀까요?'))return;db=d;fixDb();save();render();toast('불러왔어요')}catch(e){toast('백업 파일이 아니에요')}};i.click()}
 function exportCsv(){const rows=[['시각','작업번호','공정','거래처','품목','양품','불량','입력 방법']];db.logs.forEach(l=>{const j=db.jobs.find(x=>x.id===l.jobId)||{},o=db.orders.find(x=>x.id===j.orderId)||{};rows.push([new Date(l.t).toLocaleString('ko-KR'),j.code||'',j.process||'',o.client||'',o.item||'',l.good,l.bad,l.src||''])});
   download(`철판공장_실적_${today()}.csv`,'﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv')}
 function resetAll(){if(!confirm('이 기기의 장부 자료를 전부 지울까요? 백업이 없으면 되돌릴 수 없어요'))return;db=blankDb();save();render()}
+
+// ───────── 작업일지 (되도록 저절로 채움) ─────────
+const DSAFE=['보호구(안전화·장갑·보안경) 착용','소화기 자리·압력 확인','기계 덮개·비상정지 버튼 확인','통로 정리정돈·철판 쌓은 상태'];
+const DREASON=['고장','금형·공구 교체','자재 기다림','점심·휴식','청소·점검','기타'];
+const onDay=(t,d)=>t&&new Date(t).toLocaleDateString('sv-SE')===d;
+const hm=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
+const shiftDay=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
+function autoDown(){if(!S.on)return;const w=Date.now();if(S.lastWall&&w-S.lastWall>=15*60000){const d=today();db.downs.push({id:uid(),d,machine:S.machine,from:new Date(S.lastWall).toISOString(),to:new Date(w).toISOString(),min:Math.round((w-S.lastWall)/60000),reason:'',memo:'',auto:true});toast(machineName(S.machine)+' 멈춘 시간을 일지에 적었어요')}S.lastWall=w}
+function diaryAuto(d){
+  const L=db.logs.filter(l=>onDay(l.t,d)),by={};
+  L.forEach(l=>{const r=by[l.jobId]||(by[l.jobId]={good:0,bad:0});r.good+=num(l.good);r.bad+=num(l.bad)});
+  const rows=Object.entries(by).map(([id,r])=>{const j=db.jobs.find(x=>x.id===id)||{},o=db.orders.find(x=>x.id===j.orderId)||{};return {j,o,...r}});
+  const good=rows.reduce((a,r)=>a+r.good,0),bad=rows.reduce((a,r)=>a+r.bad,0);
+  const workers=[...new Set(rows.map(r=>(r.j.worker||'').trim()).filter(Boolean))];
+  const ts=L.map(l=>l.t).sort();const first=ts[0],last=ts[ts.length-1];
+  let over=0;if(last){const e=new Date(last),six=new Date(e);six.setHours(18,0,0,0);over=Math.max(0,Math.round((e-six)/60000))}
+  const moves=db.moves.filter(m=>onDay(m.t,d)).map(m=>({...m,s:db.stock.find(x=>x.id===m.stockId)||{}}));
+  const shipped=db.orders.filter(o=>onDay(o.shipped,d));
+  const photos=db.photos.filter(p=>onDay(p.t,d)).length;
+  const counts=db.counts[d]||{};
+  const downs=db.downs.filter(x=>x.d===d);
+  const summary=rows.map(r=>`${r.o.client||''} ${r.o.item||''} ${r.j.process||''} ${fmt(r.good)}개${r.bad?` (불량 ${r.bad})`:''}`.trim());
+  shipped.forEach(o=>summary.push(`${o.client} ${o.item} ${fmt(o.qty)}개 출하`));
+  const tomorrow=db.jobs.filter(j=>j.status!=='완료').map(j=>({j,o:db.orders.find(o=>o.id===j.orderId)||{}})).filter(x=>x.o.status!=='출하완료')
+    .sort((a,b)=>(a.o.due||'9').localeCompare(b.o.due||'9')||a.j.step-b.j.step).slice(0,5)
+    .map(x=>`${x.o.client||''} ${x.o.item||''} ${x.j.process} 남은 ${fmt(Math.max(0,num(x.j.plan)-num(x.j.good)))}개 (납기 ${x.o.due||'-'})`);
+  return {rows,good,bad,workers,first,last,over,moves,shipped,photos,counts,downs,summary,tomorrow};
+}
+function noAccidentDays(){const acc=Object.entries(db.diary).filter(([k,v])=>v&&v.accident&&v.accident.trim()).map(([k])=>k).sort();
+  let from=acc.length?acc[acc.length-1]:[...Object.keys(db.diary),...db.orders.map(o=>(o.created||'').slice(0,10)),...db.logs.map(l=>l.t.slice(0,10))].filter(Boolean).sort()[0];
+  if(!from)return 0;return Math.max(0,-daysLeft(from)+(acc.length?0:1))}
+function getDiary(d){return db.diary[d]||(db.diary[d]={safe:[],people:'',workers:'',hours:'',over:'',memo:'',issue:'',accident:'',ok1:null,ok2:null})}
+VIEWS.diary=()=>{
+  const d=sub.d||today(),D=db.diary[d]||{},A=diaryAuto(d);
+  const people=D.people||A.workers.length||'';
+  const hours=D.hours||(A.first?`${hm(A.first)} ~ ${hm(A.last)}`:'');
+  const over=D.over||(A.over?`${A.over}분`:'');
+  const safe=D.safe||[];const downMin=A.downs.reduce((a,x)=>a+num(x.min),0);
+  const ok=(k,l)=>{const v=D[k];return v?`<span class="tag ok">${l} ${esc(v.name)} · ${hm(v.t)}</span> <button class="b sm" onclick="unsign('${d}','${k}')">취소</button>`:`<button class="b sm" onclick="sign('${d}','${k}','${l}')">${l} 확인</button>`};
+  return `<div class="card"><h2><button class="b sm" onclick="go('diary',{d:'${shiftDay(d,-1)}'})">◀</button><span style="flex:1;text-align:center">${d} 작업일지${d===today()?' (오늘)':''}</span><button class="b sm" onclick="go('diary',{d:'${shiftDay(d,1)}'})" ${d>=today()?'disabled':''}>▶</button></h2>
+   <div class="btns"><button class="b" onclick="printDiary('${d}')">A4로 인쇄</button><button class="b" onclick="exportDiaryCsv()">엑셀용 일지 저장</button>${d!==today()?`<button class="b" onclick="go('diary')">오늘로</button>`:''}</div>
+   <p class="empty" style="font-size:13px"><span class="auto">자동</span> 표시는 장부 기록으로 저절로 채운 칸이에요. 눌러서 고칠 수 있어요.</p></div>
+  <div class="kpis"><div class="kpi"><div class="l">생산 <span class="auto">자동</span></div><div class="v">${fmt(A.good)}<small> 개</small></div></div>
+   <div class="kpi"><div class="l">불량 <span class="auto">자동</span></div><div class="v" style="color:${A.bad?'var(--bad)':'inherit'}">${fmt(A.bad)}<small> 개</small></div></div>
+   <div class="kpi"><div class="l">설비 정지</div><div class="v">${fmt(downMin)}<small> 분</small></div></div>
+   <div class="kpi"><div class="l">무사고</div><div class="v">${fmt(noAccidentDays())}<small> 일째</small></div></div></div>
+  <div class="grid2">
+  <div class="card"><h2>인원·근무 시간 <span class="sp"></span><button class="b sm" onclick="editDiary('${d}')">고치기</button></h2>
+   <div class="row"><div class="main">출근 인원 ${D.people?'':'<span class="auto">자동</span>'}</div><b>${esc(people)||'-'}${people?'명':''}</b></div>
+   <div class="row"><div class="main">작업자 ${D.workers?'':'<span class="auto">자동</span>'}</div><b>${esc(D.workers||A.workers.join(', '))||'-'}</b></div>
+   <div class="row"><div class="main">근무 시간 ${D.hours?'':'<span class="auto">자동</span>'}</div><b>${esc(hours)||'-'}</b></div>
+   <div class="row"><div class="main">잔업(18시 넘은 시간) ${D.over?'':'<span class="auto">자동</span>'}</div><b>${esc(over)||'없음'}</b></div></div>
+  <div class="card"><h2>안전 점검 <span class="sp"></span><span class="tag ${safe.length===DSAFE.length?'ok':'warn'}">${safe.length}/${DSAFE.length}</span></h2>
+   ${DSAFE.map((s,i)=>`<label class="chk"><input type="checkbox" ${safe.includes(i)?'checked':''} onchange="toggleSafe('${d}',${i})">${s}</label>`).join('')}
+   <div class="row"><div class="main"><div class="t">사고·다친 사람</div><div class="s">${esc(D.accident)||'없음'}</div></div><button class="b sm" onclick="editAccident('${d}')">적기</button></div></div>
+  </div>
+  <div class="card"><h2>생산 실적 <span class="auto">자동</span></h2>${A.rows.length?`<table class="t"><tr><th>작업</th><th>공정</th><th>거래처·품목</th><th>작업자</th><th class="n">양품</th><th class="n">불량</th></tr>${A.rows.map(r=>`<tr><td>${esc(r.j.code||'')}</td><td>${esc(r.j.process||'')}</td><td>${esc(r.o.client||'')} ${esc(r.o.item||'')}</td><td>${esc(r.j.worker||'')}</td><td class="n">${fmt(r.good)}</td><td class="n">${fmt(r.bad)}</td></tr>`).join('')}</table>`:'<div class="empty">이날 실적 기록이 없어요</div>'}
+   ${A.photos?`<div class="s" style="margin-top:6px">불량 사진 ${A.photos}장</div>`:''}</div>
+  <div class="grid2">
+  <div class="card"><h2>설비 고장·정지 <span class="sp"></span><button class="b sm" onclick="editDown('${d}')">＋ 적기</button></h2>
+   ${A.downs.length?A.downs.map(x=>`<div class="row" onclick="editDown('${d}','${x.id}')"><div class="main"><div class="t">${esc(machineName(x.machine))} · ${fmt(x.min)}분</div><div class="s">${x.from?hm(x.from)+' ~ '+hm(x.to)+' · ':''}${esc(x.reason)||'이유를 눌러 적어 주세요'}${x.memo?' · '+esc(x.memo):''}</div></div>${x.auto?'<span class="auto">센서 자동</span>':''}</div>`).join(''):'<div class="empty">멈춘 기록이 없어요</div>'}
+   <p class="empty" style="font-size:12px">센서를 켜 둔 채 15분 넘게 한 번도 안 세지면 저절로 적혀요.</p></div>
+  <div class="card"><h2>기계 타수 <span class="auto">자동</span></h2>${db.machines.map(m=>`<div class="row"><div class="main">${esc(m.name)}</div><b>${fmt(A.counts[m.id]||0)}</b>회</div>`).join('')}</div>
+  <div class="card"><h2>자재 입출고 <span class="auto">자동</span></h2>${A.moves.length?A.moves.map(m=>`<div class="row"><div class="main"><div class="t">${esc(m.s.material?stockName(m.s):'(지운 품목)')}</div><div class="s">${hm(m.t)}${m.memo?' · '+esc(m.memo):''}</div></div><span class="tag ${m.delta>0?'ok':'warn'}">${m.delta>0?'입고 +':'출고 '}${fmt(m.delta)}</span></div>`).join(''):'<div class="empty">입출고가 없어요</div>'}</div>
+  <div class="card"><h2>출하 <span class="auto">자동</span></h2>${A.shipped.length?A.shipped.map(o=>`<div class="row"><div class="main"><div class="t">${esc(o.client)} · ${esc(o.item)}</div><div class="s">${o.code} · ${fmt(o.qty)}개</div></div></div>`).join(''):'<div class="empty">출하가 없어요</div>'}</div>
+  </div>
+  <div class="card"><h2>오늘 한 일·특이사항 <span class="sp"></span><button class="b sm" onclick="editMemo('${d}')">고치기</button></h2>
+   <div class="s" style="color:var(--sub);font-size:13px">오늘 한 일 ${D.memo?'':'<span class="auto">자동</span>'}</div><div style="white-space:pre-line;margin:4px 0 10px">${esc(D.memo||A.summary.join('\n'))||'-'}</div>
+   <div class="s" style="color:var(--sub);font-size:13px">특이사항</div><div style="white-space:pre-line;margin:4px 0 10px">${esc(D.issue)||'-'}</div>
+   <div class="s" style="color:var(--sub);font-size:13px">내일 할 일 <span class="auto">자동</span> (납기 빠른 순)</div><div style="white-space:pre-line;margin-top:4px">${esc(A.tomorrow.join('\n'))||'-'}</div></div>
+  <div class="card"><h2>확인</h2><div class="btns" style="align-items:center">${ok('ok1','반장')} ${ok('ok2','사장')}</div></div>`;
+};
+function editDiary(d){const D=getDiary(d),A=diaryAuto(d);dialog('인원·근무 시간 (비우면 자동)',[{row:[{name:'people',label:`출근 인원 (자동 ${A.workers.length}명)`,type:'number',value:D.people},{name:'over',label:`잔업 (자동 ${A.over}분)`,value:D.over}]},{name:'workers',label:`작업자 (자동: ${A.workers.join(', ')||'없음'})`,value:D.workers},{name:'hours',label:`근무 시간 (자동: ${A.first?hm(A.first)+' ~ '+hm(A.last):'없음'})`,value:D.hours}],v=>{Object.assign(D,v);save();render()})}
+function editMemo(d){const D=getDiary(d),A=diaryAuto(d);dialog('오늘 한 일·특이사항',[{name:'memo',label:'오늘 한 일 (비우면 자동 요약)',type:'textarea',value:D.memo||A.summary.join('\n')},{name:'issue',label:'특이사항',type:'textarea',value:D.issue}],v=>{if(v.memo.trim()===A.summary.join('\n').trim())v.memo='';Object.assign(D,v);save();render()})}
+function editAccident(d){const D=getDiary(d);dialog('사고·다친 사람 (없으면 비워 두세요)',[{name:'accident',label:'무슨 일이 있었나요',type:'textarea',value:D.accident}],v=>{D.accident=v.accident;save();render()})}
+function toggleSafe(d,i){const D=getDiary(d);D.safe=D.safe||[];D.safe=D.safe.includes(i)?D.safe.filter(x=>x!==i):[...D.safe,i];save();render()}
+function sign(d,k,l){dialog(l+' 확인',[{name:'name',label:'이름',value:localStorage.getItem(KEY+'_sign_'+k)||'',req:1}],v=>{if(!v.name.trim())return;localStorage.setItem(KEY+'_sign_'+k,v.name.trim());getDiary(d)[k]={name:v.name.trim(),t:now()};save();render()},'확인')}
+function unsign(d,k){getDiary(d)[k]=null;save();render()}
+function editDown(d,id){const x=id?db.downs.find(y=>y.id===id):{machine:db.machines[0]&&db.machines[0].id,min:30,reason:'',memo:''};
+  dialog(id?'설비 정지 고치기':'설비 정지 적기',[{row:[{name:'machine',label:'기계',type:'select',value:x.machine,options:db.machines.map(m=>[m.id,m.name])},{name:'min',label:'멈춘 시간(분)',type:'number',value:x.min,req:1}]},{name:'reason',label:'이유',type:'select',value:x.reason,options:[['','고르세요'],...DREASON]},{name:'memo',label:'메모',value:x.memo}],v=>{
+   if(id){Object.assign(x,v,{min:num(v.min)})}else db.downs.push({id:uid(),d,from:'',to:'',auto:false,...v,min:num(v.min)});save();render()},id?'저장':'적기');
+  if(id){const f=document.getElementById('dlgForm');const b=document.createElement('button');b.className='b bad';b.type='button';b.textContent='지우기';b.onclick=()=>{if(!confirm('이 정지 기록을 지울까요?'))return;db.downs=db.downs.filter(y=>y.id!==id);save();document.getElementById('dlg').close();render()};f.querySelector('.btns').prepend(b)}}
+function diaryText(d){const D=db.diary[d]||{},A=diaryAuto(d);return {D,A,people:D.people||A.workers.length||'',workers:D.workers||A.workers.join(', '),hours:D.hours||(A.first?hm(A.first)+' ~ '+hm(A.last):''),over:D.over||(A.over?A.over+'분':''),memo:D.memo||A.summary.join('\n')}}
+function printDiary(d){const {D,A,people,workers,hours,over,memo}=diaryText(d);const w=window.open('','_blank');if(!w){toast('새 창이 막혔어요');return}
+  const tr=(a)=>'<tr>'+a.map(x=>`<td>${x}</td>`).join('')+'</tr>';
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>작업일지 ${d}</title><style>body{font-family:-apple-system,"Apple SD Gothic Neo",sans-serif;margin:12mm;font-size:12px;color:#000}h1{font-size:20px;text-align:center;margin:0 0 4mm}table{width:100%;border-collapse:collapse;margin-bottom:4mm}td,th{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee;width:16%}.n{text-align:right}.sg{float:right;border-collapse:collapse;width:auto}.sg td{width:22mm;height:14mm;text-align:center}.sg th{width:auto;text-align:center}h2{font-size:13px;margin:4mm 0 1mm}button{font-size:16px;padding:8px 16px}@media print{button{display:none}}</style></head><body><button onclick="print()">인쇄</button>
+  <table class="sg"><tr><th>반장</th><th>사장</th></tr><tr><td>${D.ok1?esc(D.ok1.name):''}</td><td>${D.ok2?esc(D.ok2.name):''}</td></tr></table><h1>작 업 일 지</h1><div style="clear:both"></div>
+  <table><tr><th>날짜</th><td>${d}</td><th>출근 인원</th><td>${esc(people)}${people?'명':''}</td></tr><tr><th>작업자</th><td>${esc(workers)}</td><th>근무 시간</th><td>${esc(hours)} ${over?'(잔업 '+esc(over)+')':''}</td></tr><tr><th>생산</th><td>${fmt(A.good)}개</td><th>불량</th><td>${fmt(A.bad)}개${A.good+A.bad?' ('+(A.bad/(A.good+A.bad)*100).toFixed(1)+'%)':''}</td></tr></table>
+  <h2>생산 실적</h2><table><tr><th>작업</th><th>공정</th><th>거래처·품목</th><th>작업자</th><th>양품</th><th>불량</th></tr>${A.rows.map(r=>tr([esc(r.j.code||''),esc(r.j.process||''),esc((r.o.client||'')+' '+(r.o.item||'')),esc(r.j.worker||''),fmt(r.good),fmt(r.bad)])).join('')||tr(['기록 없음','','','','',''])}</table>
+  <h2>설비 고장·정지</h2><table><tr><th>기계</th><th>시간</th><th>멈춘 분</th><th>이유</th><th>메모</th></tr>${A.downs.map(x=>tr([esc(machineName(x.machine)),x.from?hm(x.from)+' ~ '+hm(x.to):'',fmt(x.min),esc(x.reason),esc(x.memo)])).join('')||tr(['없음','','','',''])}</table>
+  <h2>기계 타수</h2><table><tr>${db.machines.map(m=>`<th>${esc(m.name)}</th>`).join('')}</tr><tr>${db.machines.map(m=>`<td class="n">${fmt(A.counts[m.id]||0)}</td>`).join('')}</tr></table>
+  <h2>안전 점검</h2><table>${DSAFE.map((s,i)=>tr([( (D.safe||[]).includes(i)?'☑ ':'☐ ')+s])).join('')}${tr(['사고·다친 사람: '+(esc(D.accident)||'없음')])}</table>
+  <h2>자재 입출고·출하</h2><table>${A.moves.map(m=>tr([esc(m.s.material?stockName(m.s):''),(m.delta>0?'입고 +':'출고 ')+fmt(m.delta),esc(m.memo||'')])).join('')}${A.shipped.map(o=>tr([esc(o.client+' '+o.item),'출하 '+fmt(o.qty)+'개',o.code])).join('')||''}${A.moves.length+A.shipped.length?'':tr(['없음','',''])}</table>
+  <h2>오늘 한 일</h2><table><tr><td style="white-space:pre-line;height:18mm">${esc(memo)}</td></tr></table>
+  <h2>특이사항</h2><table><tr><td style="white-space:pre-line;height:12mm">${esc(D.issue||'')}</td></tr></table>
+  <h2>내일 할 일</h2><table><tr><td style="white-space:pre-line">${esc(A.tomorrow.join('\n'))}</td></tr></table></body></html>`);w.document.close()}
+function exportDiaryCsv(){const days=[...new Set([...Object.keys(db.diary),...db.logs.map(l=>new Date(l.t).toLocaleDateString('sv-SE')),...db.downs.map(x=>x.d)])].sort();
+  const rows=[['날짜','출근 인원','작업자','근무 시간','잔업','생산','불량','설비 정지(분)','안전 점검','사고','오늘 한 일','특이사항','반장 확인','사장 확인']];
+  days.forEach(d=>{const {D,A,people,workers,hours,over,memo}=diaryText(d);rows.push([d,people,workers,hours,over,A.good,A.bad,A.downs.reduce((a,x)=>a+num(x.min),0),`${(D.safe||[]).length}/${DSAFE.length}`,D.accident||'',memo,D.issue||'',D.ok1?D.ok1.name:'',D.ok2?D.ok2.name:''])});
+  download(`철판공장_작업일지_${today()}.csv`,'﻿'+rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv');toast('일지를 저장했어요')}
+
+// ───────── TV 현황판 (공개용: 금액 없음, 거래처 이름 숨김 가능) ─────────
+VIEWS.tv=()=>{
+  const d=today(),A=diaryAuto(d),D=db.diary[d]||{},cnt=db.counts[d]||{},hide=db.tv.hideClient;
+  const rate=A.good+A.bad?(A.bad/(A.good+A.bad)*100).toFixed(1):'0.0';
+  const maxC=Math.max(1,...db.machines.map(m=>cnt[m.id]||0));
+  const procs=PROCESSES.map(p=>[p,db.jobs.filter(j=>j.process===p&&j.status!=='완료').length]);const maxP=Math.max(1,...procs.map(p=>p[1]));
+  const run=db.jobs.filter(j=>j.status==='작업중').map(j=>({j,o:db.orders.find(o=>o.id===j.orderId)||{}})).slice(0,5);
+  const due=db.orders.filter(o=>o.status!=='출하완료'&&daysLeft(o.due)<=3).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,4);
+  const nm=o=>hide?esc(o.item||''):esc((o.client||'')+' · '+(o.item||''));
+  const safe=(D.safe||[]).length;
+  return `<button class="tvx" onclick="exitTv()">나가기</button>
+  <div class="tvtop"><h1>오늘의 공장 현황</h1><div style="font-size:1.6vw;color:#94a3b8">${d}</div><div class="tvclock" id="tvclock">${hm(new Date())}</div></div>
+  <div class="tvw">
+   ${db.tv.note?`<div class="tvnote">📢 ${esc(db.tv.note)}</div>`:''}
+   <div class="tvc"><h3>오늘 생산</h3><div class="tvbig">${fmt(A.good)}<small> 개</small></div></div>
+   <div class="tvc"><h3>불량률</h3><div class="tvbig" style="color:${rate>3?'#f87171':'#4ade80'}">${rate}<small> %</small></div></div>
+   <div class="tvc"><h3>무사고</h3><div class="tvbig" style="color:#4ade80">${fmt(noAccidentDays())}<small> 일째</small></div></div>
+   <div class="tvc"><h3>오늘 안전 점검</h3><div class="tvbig" style="color:${safe===DSAFE.length?'#4ade80':'#fbbf24'}">${safe}<small> / ${DSAFE.length}</small></div></div>
+   <div class="tvc" style="grid-column:span 2"><h3>기계별 오늘 타수</h3>${db.machines.map(m=>`<div class="tvrow"><span style="width:9vw">${esc(m.name)}</span><div class="tvbar"><i style="width:${(cnt[m.id]||0)/maxC*100}%"></i></div><b style="width:6vw;text-align:right">${fmt(cnt[m.id]||0)}</b></div>`).join('')}</div>
+   <div class="tvc" style="grid-column:span 2"><h3>공정별 남은 작업</h3>${procs.map(([p,n])=>`<div class="tvrow"><span style="width:5vw">${p}</span><div class="tvbar"><i style="width:${n/maxP*100}%;background:#60a5fa"></i></div><b style="width:4vw;text-align:right">${n}</b></div>`).join('')}</div>
+   <div class="tvc" style="grid-column:span 2"><h3>지금 작업 중</h3>${run.length?run.map(x=>{const p=jobProgress(x.j);return `<div class="tvrow"><span style="width:16vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.j.process)} · ${nm(x.o)}</span><div class="tvbar"><i style="width:${p}%;background:#4ade80"></i></div><b style="width:5vw;text-align:right">${p}%</b></div>`}).join(''):'<div style="color:#94a3b8">작업 중인 일이 없어요</div>'}</div>
+   <div class="tvc" style="grid-column:span 2"><h3>납기 다가오는 주문</h3>${due.length?due.map(o=>{const n=daysLeft(o.due);return `<div class="tvrow"><span style="flex:1">${nm(o)} · ${fmt(o.qty)}개</span><b style="color:${n<=0?'#f87171':'#fbbf24'}">${n<0?-n+'일 지남':n===0?'오늘':'D-'+n}</b></div>`}).join(''):'<div style="color:#94a3b8">급한 납기가 없어요</div>'}</div>
+  </div>`;
+};
+function openTv(){go('tv');try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}catch(e){}}
+function exitTv(){try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}go('home')}
+function tvSettings(){dialog('TV 현황판 설정',[{name:'note',label:'TV에 띄울 공지 한 줄',value:db.tv.note},{name:'hide',label:'거래처 이름',type:'select',value:db.tv.hideClient?'1':'0',options:[['1','숨기기 (품목만)'],['0','보이기']]}],v=>{db.tv.note=v.note.trim();db.tv.hideClient=v.hide==='1';save();render()})}
+// 같은 기기의 다른 창(TV용 창)에서 고친 자료를 바로 따라감
+window.addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{db=JSON.parse(e.newValue);fixDb();if(tab==='tv'||!document.getElementById('dlg').open)render()}catch(err){}});
+setInterval(()=>{if(tab!=='tv')return;const c=document.getElementById('tvclock');if(c)c.textContent=hm(new Date())},1000);
+setInterval(()=>{if(tab==='tv')render()},15000);
 
 // ───────── 예시 자료 ─────────
 function seed(){
@@ -410,8 +558,11 @@ function seed(){
   Object.assign(J(2,'절단'),{good:60,status:'완료'});Object.assign(J(2,'절곡'),{good:60,status:'완료'});Object.assign(J(2,'검사'),{good:51,bad:1,status:'작업중'});
   db.logs.push({t:now(),jobId:J(0,'절곡').id,good:74,bad:2,src:'예시'},{t:now(),jobId:J(1,'절단').id,good:310,bad:4,src:'예시'});
   db.orders[3].status='접수';db.jobs=db.jobs.filter(j=>j.orderId!==db.orders[3].id);
+  const D=getDiary(today());D.safe=[0,1,2];db.downs.push({id:uid(),d:today(),machine:'M3',from:'',to:'',min:20,reason:'금형·공구 교체',memo:'절곡 금형 V12로 바꿈',auto:false});
+  db.tv.note='이번 주 금요일 대성기계 납품 · 안전화 꼭 신어 주세요';
   save();toast('예시 자료를 넣었어요');render()}
 
+if(/[?#&]tv\b/.test(location.search+location.hash))tab='tv';
 render();
 </script>
 </body>
