@@ -13,7 +13,7 @@ header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:
 header h1{font-size:18px;margin:0;flex:1}
 header small{opacity:.7;font-size:12px}
 main{padding:12px 12px 96px;max-width:1100px;margin:0 auto}
-nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(8,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav button{border:0;background:none;padding:10px 0 8px;font-size:13px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button b{font-size:20px;line-height:1}
 nav button.on{color:var(--key);font-weight:700}
@@ -107,10 +107,10 @@ const KEY = 'steelfactory_db_v1';
 const today = () => new Date().toLocaleDateString('sv-SE');
 const now = () => new Date().toISOString();
 const PROCESSES = ['절단','절곡','용접','도장','검사','출하'];
-function blankDb(){return {orders:[],jobs:[],stock:[],moves:[],logs:[],photos:[],counts:{},diary:{},downs:[],tv:{hideClient:true,note:''},cfg:{badLimit:3,idleMin:10,sound:false},live:{},machines:[{id:'M1',name:'레이저 절단기'},{id:'M2',name:'샤링기'},{id:'M3',name:'절곡기'},{id:'M4',name:'프레스'},{id:'M5',name:'용접기'}],seq:{O:0,W:0,S:0}}}
+function blankDb(){return {orders:[],jobs:[],stock:[],moves:[],logs:[],photos:[],ledger:[],fixed:[],counts:{},diary:{},downs:[],tv:{hideClient:true,note:''},cfg:{badLimit:3,idleMin:10,sound:false,vat:10,wage:0,payDays:60,accPin:''},live:{},machines:[{id:'M1',name:'레이저 절단기'},{id:'M2',name:'샤링기'},{id:'M3',name:'절곡기'},{id:'M4',name:'프레스'},{id:'M5',name:'용접기'}],seq:{O:0,W:0,S:0}}}
 let db;
 try{db = JSON.parse(localStorage.getItem(KEY)) || blankDb()}catch(e){db = blankDb()}
-function fixDb(){const b=blankDb();for(const k of ['diary','downs','tv','cfg','live'])if(db[k]==null)db[k]=b[k];for(const k in b.cfg)if(db.cfg[k]==null)db.cfg[k]=b.cfg[k]}fixDb();
+function fixDb(){const b=blankDb();for(const k of ['diary','downs','tv','cfg','live','ledger','fixed'])if(db[k]==null)db[k]=b[k];for(const k in b.cfg)if(db.cfg[k]==null)db.cfg[k]=b.cfg[k]}fixDb();
 let saveTimer;
 function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('저장 공간이 꽉 찼어요. 사진을 지우거나 백업 후 정리하세요')}},150);if(typeof syncSoon==='function')syncSoon()}
 function code(p){db.seq[p]=(db.seq[p]||0)+1;return p+'-'+String(db.seq[p]).padStart(4,'0')}
@@ -123,7 +123,7 @@ const machineName = id => (db.machines.find(m=>m.id===id)||{}).name||'-';
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1800)}
 
 // ───────── 화면 이동 ─────────
-const TABS=[['home','▦','현황'],['orders','₩','주문'],['jobs','⚙','작업'],['diary','✎','일지'],['stock','▤','재고'],['sensor','〰','센서'],['camera','◉','카메라']];
+const TABS=[['home','▦','현황'],['orders','₩','주문'],['jobs','⚙','작업'],['diary','✎','일지'],['stock','▤','재고'],['acc','∑','회계'],['sensor','〰','센서'],['camera','◉','카메라']];
 let tab='home', sub={};
 function go(t,opt={}){stopAllMedia(t);tab=t;sub=opt;render();window.scrollTo(0,0)}
 function renderNav(){document.getElementById('nav').innerHTML=TABS.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><b>${i}</b>${l}</button>`).join('')}
@@ -162,6 +162,7 @@ function alarms(forTv){const A=[],c=db.cfg,d=today(),hide=forTv&&db.tv.hideClien
   Object.entries(db.live||{}).forEach(([m,x])=>{if(!x||!x.on||!onDay(x.last,d))return;const min=Math.floor((Date.now()-new Date(x.last))/60000);if(min>=num(c.idleMin))A.push({k:'idle:'+m,lv:'warn',m:`${machineName(m)} · 센서 켜졌는데 ${min}분째 안 셈`,go:['sensor']})});
   db.orders.filter(o=>o.status!=='출하완료'&&o.due&&daysLeft(o.due)<0).forEach(o=>A.push({k:'due:'+o.id,lv:'bad',m:`납기 ${-daysLeft(o.due)}일 지남 · ${hide?'':o.client+' '}${o.item}`,go:['orders',{open:o.id}]}));
   lowStock().forEach(s=>A.push({k:'low:'+s.id,lv:'warn',m:`재고 부족 · ${stockName(s)} ${fmt(s.qty)}${s.unit}`,go:['stock',{open:s.id}]}));
+  if(!forTv&&!db.cfg.accPin&&typeof overdue==='function')overdue().forEach(r=>A.push({k:'ar:'+r.p,lv:'warn',m:`돈 받을 날 ${r.days}일 지남 · ${r.p}`,go:['acc',{v:'미수·미지급'}]}));
   return A}
 let ALS=[];
 function alarmGo(i){const a=ALS[i];if(a)go(a.go[0],a.go[1]||{})}
@@ -261,7 +262,8 @@ function orderDetail(o){
   </div></div>
   <div class="card"><h2>공정 진행</h2>${js.length?js.map(jobRow).join(''):'<div class="empty">작업지시가 아직 없어요</div>'}</div>
   ${stdCard(o,true)}
-  ${inputsCard(js.flatMap(j=>(j.inputs||[]).map(x=>({...x,p:j.process,jc:j.code}))),'투입 자재·로트 (원자재 → 제품 추적)')}`;
+  ${inputsCard(js.flatMap(j=>(j.inputs||[]).map(x=>({...x,p:j.process,jc:j.code}))),'투입 자재·로트 (원자재 → 제품 추적)')}
+  ${costCard(o)}`;
 }
 // ───────── 작업 표준서 (도면·표준 사진 + 주의사항) ─────────
 function stdCard(o,edit){if(!edit&&!o.stdImg&&!o.stdNote)return '';
@@ -291,7 +293,7 @@ function inputMat(id){const j=db.jobs.find(x=>x.id===id),o=db.orders.find(x=>x.i
     if(used<=0){toast('쓴 수량을 넣어 주세요');return}
     const lot=(v.lot||s.lot||'').trim(),heat=(v.heat||s.heat||'').trim();
     s.qty=num(s.qty)-used;db.moves.push({t:now(),stockId:s.id,delta:-used,memo:`${j.code} ${j.process} 투입`,lot,heat,jobId:j.id});
-    (j.inputs=j.inputs||[]).push({t:now(),stockId:s.id,name:stockName(s),code:s.code,lot,heat,qty:used,unit:s.unit});
+    (j.inputs=j.inputs||[]).push({t:now(),stockId:s.id,name:stockName(s),code:s.code,lot,heat,qty:used,unit:s.unit,cost:num(s.cost)||undefined});
     save();toast(`${stockName(s)} ${fmt(used)}${s.unit} 투입 · 재고에서 뺐어요`);render()},'투입')}
 function lotTrace(q){q=String(q||'').trim().toUpperCase();if(!q)return [];const hit=x=>[x.lot,x.heat].some(v=>String(v||'').toUpperCase().includes(q));
   return db.jobs.flatMap(j=>(j.inputs||[]).filter(hit).map(x=>({x,j,o:db.orders.find(o=>o.id===j.orderId)||{}})))}
@@ -305,9 +307,9 @@ function printTraveler(id){const o=db.orders.find(x=>x.id===id),js=orderJobs(o).
   <h2>공정</h2><table><tr><th>공정</th><th style="width:30%">작업번호</th><th>기계</th><th>작업자</th><th>목표</th><th>양품</th><th>불량</th><th>확인</th></tr>${js.map(j=>`<tr><td><b>${j.process}</b></td><td>${barcodeSvg(j.code,30)}<div class="c">${j.code}</div></td><td>${esc(machineName(j.machine))}</td><td>${esc(j.worker||'')}</td><td>${fmt(j.plan)}</td><td></td><td></td><td></td></tr>`).join('')||'<tr><td colspan="8">작업지시가 아직 없어요</td></tr>'}</table>
   ${ins.length?`<h2>투입 자재</h2><table><tr><th>공정</th><th>자재</th><th>로트·코일</th><th>히트</th><th>수량</th></tr>${ins.map(x=>`<tr><td>${esc(x.p)}</td><td>${esc(x.name)}</td><td>${esc(x.lot||'')}</td><td>${esc(x.heat||'')}</td><td>${fmt(x.qty)}${esc(x.unit||'')}</td></tr>`).join('')}</table>`:''}
   <div class="s">작업번호 바코드를 장부 카메라 화면에 비추면 그 작업이 바로 열려요. 인쇄 ${new Date().toLocaleString('ko-KR')}</div></body></html>`);w.document.close()}
-function editOrder(id){const o=db.orders.find(x=>x.id===id);dialog('주문 고치기',orderFields(o),v=>{Object.assign(o,v,{qty:num(v.qty),price:num(v.price)});save();render()})}
-function delOrder(id){if(!confirm('이 주문과 딸린 작업지시를 지울까요? 되돌릴 수 없어요'))return;db.jobs=db.jobs.filter(j=>j.orderId!==id);db.orders=db.orders.filter(o=>o.id!==id);save();go('orders')}
-function ship(id){const o=db.orders.find(x=>x.id===id);const open=orderJobs(o).filter(j=>j.status!=='완료').length;if(open&&!confirm(`끝나지 않은 작업이 ${open}건 있어요. 그래도 출하 완료로 할까요?`))return;o.status='출하완료';o.shipped=now();save();toast('출하 완료로 바꿨어요');render()}
+function editOrder(id){const o=db.orders.find(x=>x.id===id);dialog('주문 고치기',orderFields(o),v=>{Object.assign(o,v,{qty:num(v.qty),price:num(v.price)});syncSale(o);save();render()})}
+function delOrder(id){if(!confirm('이 주문과 딸린 작업지시를 지울까요? 되돌릴 수 없어요'))return;db.jobs=db.jobs.filter(j=>j.orderId!==id);db.orders=db.orders.filter(o=>o.id!==id);db.ledger=db.ledger.filter(e=>!(e.id==='sale-'+id&&!e.tax));save();go('orders')}
+function ship(id){const o=db.orders.find(x=>x.id===id);const open=orderJobs(o).filter(j=>j.status!=='완료').length;if(open&&!confirm(`끝나지 않은 작업이 ${open}건 있어요. 그래도 출하 완료로 할까요?`))return;o.status='출하완료';o.shipped=now();autoSale(o);save();toast(o.price?'출하 완료 · 매출 전표를 넣었어요':'출하 완료로 바꿨어요');render()}
 function makeJobs(id){const o=db.orders.find(x=>x.id===id);
   dialog('작업지시 만들기',[
     ...PROCESSES.map((p,i)=>({name:'p_'+p,label:`${p} 공정 넣기`,type:'select',value:['절단','절곡','검사','출하'].includes(p)?'1':'0',options:[['1','넣기'],['0','빼기']]})),
@@ -390,13 +392,13 @@ function stockDetail(s){const mv=db.moves.filter(m=>m.stockId===s.id).slice(-10)
   <div class="btns"><button class="b" onclick="editStock('${s.id}')">고치기</button><button class="b" onclick="printLabels([['${s.code}','${esc(stockName(s))}']${s.lot?`,['${esc(s.lot)}','로트 · ${esc(stockName(s))}']`:''}])">바코드 표 인쇄</button><button class="b bad" onclick="delStock('${s.id}')">지우기</button></div></div>
   <div class="card"><h2>들고 난 기록</h2>${mv.length?mv.map(m=>`<div class="row"><div class="main"><div class="s">${new Date(m.t).toLocaleString('ko-KR')} ${esc(m.memo||'')}${m.lot?` · 로트 ${esc(m.lot)}`:''}</div></div><span class="tag ${m.delta>0?'ok':'bad'}">${m.delta>0?'+':''}${fmt(m.delta)}</span></div>`).join(''):'<div class="empty">기록이 없어요</div>'}</div>`}
 function move(id,sign){const s=db.stock.find(x=>x.id===id);
-  const f=sign>0?[{name:'n',label:`들어온 수량(${s.unit})`,type:'number',value:1,req:1},{row:[{name:'lot',label:'로트·코일 번호',value:s.lot||''},{name:'heat',label:'히트 번호(밀시트)',value:s.heat||''}]}]
+  const f=sign>0?[{name:'n',label:`들어온 수량(${s.unit})`,type:'number',value:1,req:1},{row:[{name:'lot',label:'로트·코일 번호',value:s.lot||''},{name:'heat',label:'히트 번호(밀시트)',value:s.heat||''}]},{row:[{name:'cost',label:`단가(원/${s.unit}, 부가세 별도) · 넣으면 매입 자동`,type:'number',value:s.cost||''},{name:'vendor',label:'매입처',value:s.vendor||''}]}]
     :[{row:[{name:'n',label:`쓴 수량(${s.unit})`,type:'number',value:''},{name:'left',label:`또는 남은 수량 (지금 ${fmt(s.qty)})`,type:'number',value:''}]}];
   f.push({name:'memo',label:'메모(거래처·주문번호 등)',value:''});
   dialog(sign>0?'입고':'사용·출고',f,v=>{let d;
     if(sign<0&&String(v.left??'').trim()!==''){if(num(v.left)>num(s.qty)){toast('남은 수량이 지금 재고보다 많아요');return}d=num(v.left)-num(s.qty)}else d=sign*Math.abs(num(v.n));
     if(!d){toast('수량을 넣어 주세요');return}
-    if(sign>0){if(String(v.lot||'').trim())s.lot=v.lot.trim();if(String(v.heat||'').trim())s.heat=v.heat.trim()}
+    if(sign>0){if(String(v.lot||'').trim())s.lot=v.lot.trim();if(String(v.heat||'').trim())s.heat=v.heat.trim();if(num(v.cost)>0){s.cost=num(v.cost);if((v.vendor||'').trim())s.vendor=v.vendor.trim();const sup=Math.round(s.cost*d);db.ledger.push({id:uid(),d:today(),kind:'매입',party:s.vendor||'(매입처 없음)',memo:`${stockName(s)} ${fmt(d)}${s.unit} 입고${s.lot?' · 로트 '+s.lot:''}`,sup,vat:vatOf(sup),tax:true,how:'외상',ref:'',stock:s.id,auto:1})}}
     s.qty=num(s.qty)+d;db.moves.push({t:now(),stockId:id,delta:d,memo:v.memo,lot:s.lot||'',heat:s.heat||''});save();toast(`${d>0?'입고':'출고'} ${Math.abs(d)}${s.unit} 기록`);render()})}
 function editStock(id){const s=db.stock.find(x=>x.id===id);dialog('재고 고치기',stockFields(s),v=>{Object.assign(s,v,{qty:num(v.qty),min:num(v.min)});save();render()})}
 function delStock(id){if(!confirm('이 품목을 지울까요?'))return;db.stock=db.stock.filter(s=>s.id!==id);save();go('stock')}
@@ -661,6 +663,126 @@ window.addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{db=
 setInterval(()=>{if(tab!=='tv')return;const c=document.getElementById('tvclock');if(c)c.textContent=hm(new Date())},1000);
 setInterval(()=>{if(tab==='tv')render()},15000);
 
+// ───────── 회계 (ERP) ─────────
+// 자동으로 생기는 전표: 출하 완료 → 매출, 단가를 넣은 입고 → 매입, 고정비 → 매달 정한 날 경비
+// 미수금·미지급금·원가·월 손익·부가세(참고)는 전표에서 저절로 계산해요. 신고는 세무사·홈택스에서.
+let accOpen=false;
+const ym=d=>String(d||'').slice(0,7);
+const ACCK=['매출','매입','경비','입금','지급'];
+const EXPCAT=['인건비','전기·가스·수도','임대료','소모품·공구','외주 가공','운반비','수리·유지','보험·세금','식대·복리','기타'];
+const vatOf=s=>Math.round(num(s)*num(db.cfg.vat)/100);
+const tot=e=>num(e.sup)+num(e.vat);
+function accLocked(){return !!db.cfg.accPin&&!accOpen}
+function ledgerOf(k,m){return db.ledger.filter(e=>(!k||e.kind===k)&&(!m||ym(e.d)===m))}
+function autoSale(o){if(!o.price){toast('단가가 없어 매출 전표는 만들지 않았어요. 회계에서 직접 넣어 주세요');return}
+  const id='sale-'+o.id;if(db.ledger.some(e=>e.id===id))return;
+  db.ledger.push({id,d:today(),kind:'매출',party:o.client,memo:`${o.code} ${o.item} ${fmt(o.qty)}개`,sup:num(o.qty)*num(o.price),vat:vatOf(num(o.qty)*num(o.price)),tax:false,how:'',ref:o.id,auto:1})}
+function syncSale(o){const e=db.ledger.find(x=>x.id==='sale-'+o.id);if(!e||e.tax)return;
+  Object.assign(e,{party:o.client,memo:`${o.code} ${o.item} ${fmt(o.qty)}개`,sup:num(o.qty)*num(o.price),vat:vatOf(num(o.qty)*num(o.price))})}
+// 고정비: 이번 달과 지난달 것까지 빠졌으면 채움(아이디가 정해져 있어 여러 기기가 같이 만들어도 하나만 남음)
+function autoFixed(){let n=0;const t=today(),cm=ym(t),d=new Date(t+'T00:00:00');d.setDate(1);d.setMonth(d.getMonth()-1);const pm=d.toLocaleDateString('sv-SE').slice(0,7);
+  (db.fixed||[]).forEach(f=>{if(!num(f.amt))return;[pm,cm].forEach(m=>{if(f.from&&m<f.from)return;const day=String(Math.min(28,Math.max(1,num(f.day)||1))).padStart(2,'0'),dd=m+'-'+day;if(dd>t)return;
+    const id='fx-'+f.id+'-'+m;if(db.ledger.some(e=>e.id===id))return;
+    const sup=f.inc?Math.round(num(f.amt)/(1+num(db.cfg.vat)/100)):num(f.amt);
+    db.ledger.push({id,d:dd,kind:'경비',party:f.party||'',memo:f.name+' (매달 자동)',sup,vat:f.tax?num(f.amt)-sup:0,tax:!!f.tax,how:f.how||'계좌',cat:f.cat||'기타',auto:1});n++})});
+  if(n)save();return n}
+// 거래처별 남은 돈: 매출(또는 매입)과 입금(또는 지급)을 견주고, 가장 오래 안 받은 날을 찾음
+function balances(isSale){const out={};
+  db.ledger.forEach(e=>{const p=e.party||'(거래처 없음)';const r=out[p]||(out[p]={p,due:0,paid:0,list:[]});
+    if(e.kind===(isSale?'매출':'매입')){r.due+=tot(e);r.list.push(e)}else if(e.kind===(isSale?'입금':'지급'))r.paid+=num(e.sup)});
+  return Object.values(out).map(r=>{let left=r.paid,old=null;r.list.sort((a,b)=>a.d.localeCompare(b.d)).forEach(e=>{if(old)return;left-=tot(e);if(left<0)old=e.d});
+    return {...r,bal:r.due-r.paid,old,days:old?-daysLeft(old):0}}).filter(r=>r.bal!==0||r.due).sort((a,b)=>b.bal-a.bal)}
+function overdue(){const lim=num(db.cfg.payDays)||60;return balances(true).filter(r=>r.bal>0&&r.days>lim)}
+// 주문별 원가: 자재(투입 수량×입고 단가) + 인건비(실적 찍은 첫~마지막 시각, 하루 9시간까지 × 시간당 인건비) + 그 주문에 붙인 매입·경비
+function orderCost(o){const js=orderJobs(o);let mat=0,miss=0,hrs=0;
+  js.forEach(j=>{(j.inputs||[]).forEach(x=>{const c=x.cost!=null?num(x.cost):num((db.stock.find(s=>s.id===x.stockId)||{}).cost);if(!c)miss++;mat+=c*num(x.qty)});
+    const by={};db.logs.filter(l=>l.jobId===j.id).forEach(l=>{const d=new Date(l.t).toLocaleDateString('sv-SE'),t=+new Date(l.t);const r=by[d]||(by[d]=[t,t]);r[0]=Math.min(r[0],t);r[1]=Math.max(r[1],t)});
+    Object.values(by).forEach(([a,b])=>hrs+=Math.min(9,Math.max(0.25,(b-a)/3600000)))});
+  const direct=db.ledger.filter(e=>e.ref===o.id&&(e.kind==='경비'||e.kind==='매입')).reduce((a,e)=>a+num(e.sup),0);
+  const lab=hrs*num(db.cfg.wage),sale=num(o.qty)*num(o.price),cost=mat+lab+direct;
+  return {mat,miss,hrs,lab,direct,sale,cost,profit:sale-cost,rate:sale?(sale-cost)/sale*100:0}}
+function costCard(o){if(accLocked()||!o.price)return '';const c=orderCost(o);
+  return `<div class="card"><h2>원가·이익 (자동 계산) <span class="sp"></span><span class="tag ${c.profit<0?'bad':'ok'}">이익률 ${c.rate.toFixed(1)}%</span></h2><table class="t">
+  <tr><td>매출 (공급가)</td><td class="n">${fmt(c.sale)}원</td></tr>
+  <tr><td>자재비 <span style="font-size:12px;color:var(--sub)">투입 수량 × 입고 단가${c.miss?` · 단가 없는 투입 ${c.miss}건`:''}</span></td><td class="n">${fmt(Math.round(c.mat))}원</td></tr>
+  <tr><td>인건비 <span style="font-size:12px;color:var(--sub)">${c.hrs.toFixed(1)}시간 × ${db.cfg.wage?fmt(db.cfg.wage)+'원':'(회계 설정에서 시간당 인건비를 넣으면 계산)'}</span></td><td class="n">${fmt(Math.round(c.lab))}원</td></tr>
+  <tr><td>이 주문에 붙인 매입·경비</td><td class="n">${fmt(c.direct)}원</td></tr>
+  <tr><td><b>이익</b></td><td class="n"><b style="color:${c.profit<0?'var(--bad)':'var(--ok)'}">${fmt(Math.round(c.profit))}원</b></td></tr></table></div>`}
+function money(n){n=Math.round(num(n));const a=Math.abs(n);return (n<0?'-':'')+(a>=1e8?(a/1e8).toFixed(a>=1e9?0:1)+'억':a>=1e4?fmt(Math.round(a/1e4))+'만':fmt(a))}
+
+VIEWS.acc=()=>{
+  if(accLocked())return `<div class="card"><h2>회계</h2><p class="empty">회계는 잠가 두었어요. 비밀번호를 넣어 주세요.</p><div class="two"><input class="search" id="apin" type="password" inputmode="numeric" placeholder="회계 비밀번호" onkeydown="if(event.key==='Enter')accUnlock()" style="margin:0"><button class="b key" onclick="accUnlock()">열기</button></div></div>`;
+  autoFixed();
+  const v=sub.v||'요약',m=sub.m||ym(today());
+  const seg=`<div class="seg">${['요약','미수·미지급','장부','주문 원가','고정비'].map(x=>`<button class="${x===v?'on':''}" onclick="go('acc',{v:'${x}',m:'${m}'})">${x}</button>`).join('')}</div>`;
+  const add=`<div class="btns"><button class="b key" onclick="accEntry('매출')">＋ 매출</button><button class="b" onclick="accEntry('입금')">＋ 입금</button><button class="b" onclick="accEntry('매입')">＋ 매입</button><button class="b" onclick="accEntry('경비')">＋ 경비</button><button class="b" onclick="accEntry('지급')">＋ 지급</button></div>`;
+  const mnav=`<div class="two" style="margin-bottom:10px;align-items:center"><div class="btns"><button class="b sm" onclick="go('acc',{v:'${v}',m:'${shiftM(m,-1)}'})">◀</button><b style="font-size:18px;padding:0 8px">${m.replace('-','년 ')}월</b><button class="b sm" onclick="go('acc',{v:'${v}',m:'${shiftM(m,1)}'})">▶</button></div><div class="btns" style="justify-content:flex-end"><button class="b sm" onclick="accCsv('${m}')">이달 장부 엑셀</button><button class="b sm" onclick="accSettings()">회계 설정</button></div></div>`;
+  if(v==='요약'){
+    const S=k=>ledgerOf(k,m).reduce((a,e)=>a+num(e.sup),0),sale=S('매출'),buy=S('매입'),exp=S('경비');
+    const ar=balances(true).reduce((a,r)=>a+Math.max(0,r.bal),0),ap=balances(false).reduce((a,r)=>a+Math.max(0,r.bal),0);
+    const q=Math.floor((+m.slice(5)-1)/3),qm=[1,2,3].map(i=>m.slice(0,4)+'-'+String(q*3+i).padStart(2,'0'));
+    const qv=k=>db.ledger.filter(e=>e.kind===k&&qm.includes(ym(e.d))&&(k==='매출'||e.tax)).reduce((a,e)=>a+num(e.vat),0);
+    const vatOut=qv('매출'),vatIn=qv('매입')+qv('경비');
+    const noTax=ledgerOf('매출').filter(e=>!e.tax);
+    const months=[5,4,3,2,1,0].map(i=>shiftM(m,-i)),mx=Math.max(1,...months.map(x=>Math.max(ledgerOf('매출',x).reduce((a,e)=>a+num(e.sup),0),ledgerOf('매입',x).concat(ledgerOf('경비',x)).reduce((a,e)=>a+num(e.sup),0))));
+    const od=overdue();
+    return seg+mnav+`<div class="kpis">
+      <div class="kpi"><div class="l">이달 매출</div><div class="v">${money(sale)}<small> 원</small></div></div>
+      <div class="kpi"><div class="l">이달 매입·경비</div><div class="v">${money(buy+exp)}<small> 원</small></div></div>
+      <div class="kpi"><div class="l">이달 이익(대략)</div><div class="v" style="color:${sale-buy-exp<0?'var(--bad)':'var(--ok)'}">${money(sale-buy-exp)}<small> 원</small></div></div>
+      <div class="kpi" onclick="go('acc',{v:'미수·미지급',m:'${m}'})" style="cursor:pointer"><div class="l">받을 돈(미수금)</div><div class="v" style="color:${od.length?'var(--bad)':'inherit'}">${money(ar)}<small> 원</small></div></div></div>
+    <div class="card"><h2>전표 넣기</h2>${add}<p class="empty" style="font-size:13px;margin-bottom:0">출하 완료를 누르면 매출이, 재고 입고 때 단가를 넣으면 매입이, 고정비는 매달 정한 날 경비가 저절로 들어가요.</p></div>
+    <div class="grid2">
+     <div class="card"><h2>최근 6달 매출·비용</h2>${months.map(x=>{const s=ledgerOf('매출',x).reduce((a,e)=>a+num(e.sup),0),c=ledgerOf('매입',x).concat(ledgerOf('경비',x)).reduce((a,e)=>a+num(e.sup),0);return `<div style="display:flex;align-items:center;gap:8px;margin:7px 0"><span style="width:38px;font-size:13px">${+x.slice(5)}월</span><div style="flex:1"><div class="bar" style="height:9px;margin-bottom:3px"><i style="width:${s/mx*100}%;background:var(--key)"></i></div><div class="bar" style="height:9px"><i style="width:${c/mx*100}%;background:#f59e0b"></i></div></div><span style="width:92px;text-align:right;font-size:13px">${money(s)} / ${money(c)}</span></div>`}).join('')}<div style="font-size:12px;color:var(--sub)"><span class="tag blue">매출</span> <span class="tag warn">매입+경비</span> · 공급가 기준</div></div>
+     <div class="card"><h2>부가세 참고 (${m.slice(0,4)}년 ${q+1}분기)</h2><table class="t"><tr><td>매출 세액</td><td class="n">${fmt(vatOut)}원</td></tr><tr><td>매입 세액 <span style="font-size:12px;color:var(--sub)">세금계산서·카드 받은 것만</span></td><td class="n">${fmt(vatIn)}원</td></tr><tr><td><b>낼 세액(대략)</b></td><td class="n"><b>${fmt(vatOut-vatIn)}원</b></td></tr></table><p class="empty" style="font-size:12px">장부에 넣은 것만 더한 참고 숫자예요. 실제 신고는 세무사나 홈택스에서 하세요.</p></div>
+     <div class="card"><h2>세금계산서 아직 안 한 매출 <span class="sp"></span><span class="tag ${noTax.length?'warn':'ok'}">${noTax.length}건</span></h2>${noTax.length?noTax.slice(0,8).map(e=>`<div class="row"><div class="main"><div class="t">${esc(e.party)} · ${fmt(tot(e))}원</div><div class="s">${e.d} · ${esc(e.memo)}</div></div><button class="b sm ok" onclick="event.stopPropagation();setTax('${e.id}')">발행함</button></div>`).join(''):'<div class="empty">모두 발행했어요</div>'}</div>
+     <div class="card"><h2>돈 받을 날 지난 거래처 <span class="sp"></span><span class="tag ${od.length?'bad':'ok'}">${od.length}곳</span></h2>${od.length?od.map(r=>`<div class="row" onclick="accEntry('입금',{party:'${esc(r.p)}',sup:${r.bal}})"><div class="main"><div class="t">${esc(r.p)}</div><div class="s">${r.old}부터 · ${r.days}일 지남</div></div><span class="tag bad">${fmt(r.bal)}원</span></div>`).join(''):`<div class="empty">${num(db.cfg.payDays)||60}일 넘은 미수금이 없어요</div>`}</div>
+    </div>`}
+  if(v==='미수·미지급'){
+    const tbl=(isSale)=>{const bs=balances(isSale);return bs.length?`<table class="t"><tr><th>거래처</th><th class="n">${isSale?'매출':'매입'}</th><th class="n">${isSale?'입금':'지급'}</th><th class="n">남은 돈</th><th></th></tr>${bs.map(r=>`<tr><td><b>${esc(r.p)}</b>${r.old&&r.bal>0?`<div style="font-size:12px;color:${isSale&&r.days>(num(db.cfg.payDays)||60)?'var(--bad)':'var(--sub)'}">${r.old}부터 ${r.days}일</div>`:''}</td><td class="n">${fmt(r.due)}</td><td class="n">${fmt(r.paid)}</td><td class="n"><b>${fmt(r.bal)}</b></td><td>${r.bal>0?`<button class="b sm" onclick="accEntry('${isSale?'입금':'지급'}',{party:'${esc(r.p)}',sup:${r.bal}})">${isSale?'받음':'줌'}</button>`:''}</td></tr>`).join('')}</table>`:'<div class="empty">아직 없어요</div>'};
+    return seg+`<div class="card"><h2>받을 돈 (미수금) <span class="sp"></span><button class="b sm key" onclick="accEntry('입금')">＋ 입금</button></h2>${tbl(true)}<p class="empty" style="font-size:12px">부가세까지 합친 금액이에요. 먼저 판 것부터 갚은 것으로 쳐서, 가장 오래 못 받은 날을 보여 줘요.</p></div>
+    <div class="card"><h2>줄 돈 (미지급금) <span class="sp"></span><button class="b sm" onclick="accEntry('지급')">＋ 지급</button></h2>${tbl(false)}</div>`}
+  if(v==='장부'){const k=sub.k||'';const list=ledgerOf(k,m).sort((a,b)=>b.d.localeCompare(a.d));
+    return seg+mnav+`<div class="card"><h2>장부 <span class="sp"></span></h2><div class="seg">${['',...ACCK].map(x=>`<button class="${x===k?'on':''}" onclick="go('acc',{v:'장부',m:'${m}',k:'${x}'})">${x||'전체'}</button>`).join('')}</div>
+    ${list.length?`<table class="t"><tr><th>날짜</th><th>구분</th><th>거래처·적요</th><th class="n">합계</th></tr>${list.map(e=>`<tr onclick="accEntry('${e.kind}',null,'${e.id}')" style="cursor:pointer"><td>${e.d.slice(5)}</td><td><span class="tag ${e.kind==='매출'||e.kind==='입금'?'blue':e.kind==='경비'||e.kind==='매입'?'warn':''}">${e.kind}</span></td><td><b>${esc(e.party||'')}</b><div style="font-size:12px;color:var(--sub)">${esc(e.memo||'')}${e.cat?' · '+esc(e.cat):''}${e.auto?' · 자동':''}${(e.kind==='매출'||e.kind==='매입')?(e.tax?' · 세금계산서 ✓':' · 세금계산서 ✗'):''}</div></td><td class="n">${fmt(tot(e))}</td></tr>`).join('')}</table>`:'<div class="empty">이달 전표가 없어요</div>'}</div><div class="card">${add}</div>`}
+  if(v==='주문 원가'){const os=db.orders.filter(o=>o.price&&(o.status==='출하완료'||orderJobs(o).some(j=>j.good))).map(o=>[o,orderCost(o)]).sort((a,b)=>a[1].rate-b[1].rate);
+    return seg+`<div class="card"><h2>주문별 원가·이익 (낮은 순)</h2>${os.length?`<table class="t"><tr><th>주문</th><th class="n">매출</th><th class="n">원가</th><th class="n">이익률</th></tr>${os.map(([o,c])=>`<tr onclick="go('orders',{open:'${o.id}'})" style="cursor:pointer"><td><b>${esc(o.client)} · ${esc(o.item)}</b><div style="font-size:12px;color:var(--sub)">${o.code} · 자재 ${money(c.mat)} · 인건비 ${money(c.lab)} · 기타 ${money(c.direct)}${c.miss?' · 단가 빈 투입 '+c.miss+'건':''}</div></td><td class="n">${fmt(c.sale)}</td><td class="n">${fmt(Math.round(c.cost))}</td><td class="n"><b style="color:${c.rate<0?'var(--bad)':c.rate<10?'var(--warn)':'var(--ok)'}">${c.rate.toFixed(1)}%</b></td></tr>`).join('')}</table>`:'<div class="empty">단가가 있는 주문이 없어요</div>'}
+    <p class="empty" style="font-size:12px">자재비는 작업에서 "자재 투입"한 수량 × 그 자재 입고 단가, 인건비는 실적을 찍은 첫 시각~마지막 시각(하루 9시간까지) × 시간당 인건비예요. 외주·운반처럼 주문에 딸린 돈은 경비를 넣을 때 주문을 고르면 더해져요.</p></div>`}
+  if(v==='고정비'){const fs=db.fixed||[];
+    return seg+`<div class="card"><h2>매달 나가는 돈 <span class="sp"></span><button class="b sm key" onclick="editFixed()">＋ 고정비</button></h2>${fs.length?fs.map(f=>`<div class="row" onclick="editFixed('${f.id}')"><div class="main"><div class="t">${esc(f.name)}</div><div class="s">매달 ${f.day}일 · ${esc(f.cat||'기타')}${f.party?' · '+esc(f.party):''} · ${f.tax?'세금계산서 받음':'세금계산서 없음'}</div></div><b>${fmt(f.amt)}원</b></div>`).join(''):'<div class="empty">임대료·전기료·통신비·보험료처럼 매달 나가는 돈을 넣으면, 그날 경비로 저절로 들어가요.</div>'}</div>`}
+  return seg};
+function shiftM(m,n){const d=new Date(m+'-01T00:00:00');d.setMonth(d.getMonth()+n);return d.toLocaleDateString('sv-SE').slice(0,7)}
+function accUnlock(){const v=(document.getElementById('apin')||{}).value||'';if(v===String(db.cfg.accPin)){accOpen=true;render()}else toast('비밀번호가 달라요')}
+function setTax(id){const e=db.ledger.find(x=>x.id===id);if(!e)return;e.tax=true;save();toast('세금계산서 발행으로 표시했어요');render()}
+function parties(){return [...new Set([...db.orders.map(o=>o.client),...db.ledger.map(e=>e.party),...(db.fixed||[]).map(f=>f.party)].filter(Boolean))]}
+function accEntry(kind,pre,id){const e=id?db.ledger.find(x=>x.id===id):null;const k=e?e.kind:kind;const pay=k==='입금'||k==='지급';
+  const x=e||{d:today(),party:'',memo:'',sup:'',tax:k!=='경비',how:'계좌',cat:k==='경비'?'기타':'',ref:'',...(pre||{})};
+  const f=[{row:[{name:'d',label:'날짜',type:'date',value:x.d,req:1},{name:'party',label:k==='매출'||k==='입금'?'거래처(받는 곳)':'거래처(주는 곳)',value:x.party,req:k!=='경비'?1:0}]},
+    {row:[{name:'amt',label:pay?'금액(원)':'금액(원)',type:'number',value:e?(pay?x.sup:tot(x)):x.sup,req:1},...(pay?[{name:'how',label:'방법',type:'select',value:x.how,options:['계좌','현금','카드','어음']}]:[{name:'mode',label:'금액이',type:'select',value:e?(num(x.vat)?'inc':'none'):(k==='경비'?'inc':(pre&&pre.sup?'inc':'sup')),options:[['sup','공급가 (부가세 따로 붙임)'],['inc','합계 (부가세 포함)'],['none','부가세 없음']]}])]},
+    {name:'memo',label:'적요(무엇)',value:x.memo}];
+  if(!pay)f.push({row:[{name:'tax',label:k==='매출'?'세금계산서':'세금계산서·카드 영수증',type:'select',value:x.tax?'1':'0',options:[['1',k==='매출'?'발행함':'받음'],['0',k==='매출'?'아직 안 함':'없음']]},...(k==='경비'?[{name:'cat',label:'분류',type:'select',value:x.cat,options:EXPCAT}]:[{name:'how',label:'결제',type:'select',value:x.how||'계좌',options:['계좌','현금','카드','어음','외상']}])]});
+  if(k==='경비'||k==='매입')f.push({name:'ref',label:'딸린 주문 (원가에 더함)',type:'select',value:x.ref||'',options:[['','없음'],...db.orders.filter(o=>o.status!=='출하완료'||o.id===x.ref||ym(o.shipped)===ym(today())).map(o=>[o.id,`${o.code} ${o.client} ${o.item}`])]});
+  dialog((e?'고치기 · ':'')+k+(e&&e.auto?' (자동)':''),f,v=>{let a=num(v.amt);if(!a){toast('금액을 넣어 주세요');return}
+    let sup=a,vat=0;if(!pay){if(v.mode==='sup')vat=vatOf(a);else if(v.mode==='inc'){sup=Math.round(a/(1+num(db.cfg.vat)/100));vat=a-sup}}
+    const y={d:v.d,party:(v.party||'').trim(),memo:(v.memo||'').trim(),sup,vat,how:v.how||x.how||'',tax:v.tax==='1',cat:v.cat||'',ref:v.ref||x.ref||''};
+    if(e)Object.assign(e,y);else db.ledger.push({id:uid(),kind:k,...y});save();toast(k+' 전표를 저장했어요');render()});
+  if(e){const b=document.querySelector('#dlgForm .btns');b.insertAdjacentHTML('afterbegin',`<button class="b bad" type="button" onclick="delEntry('${e.id}')" style="margin-right:auto">지우기</button>`)}}
+function delEntry(id){if(!confirm('이 전표를 지울까요?'))return;document.getElementById('dlg').close('cancel');db.ledger=db.ledger.filter(e=>e.id!==id);save();render()}
+function editFixed(id){const f=id?db.fixed.find(x=>x.id===id):{name:'',amt:'',day:25,cat:'임대료',party:'',tax:true,how:'계좌'};
+  dialog(id?'고정비 고치기':'고정비 넣기',[{row:[{name:'name',label:'이름 (예: 공장 임대료)',value:f.name,req:1},{name:'amt',label:'매달 금액 (부가세 포함 합계)',type:'number',value:f.amt,req:1}]},
+    {row:[{name:'day',label:'매달 며칠 (1~28)',type:'number',value:f.day},{name:'cat',label:'분류',type:'select',value:f.cat,options:EXPCAT}]},
+    {row:[{name:'party',label:'주는 곳',value:f.party},{name:'tax',label:'세금계산서',type:'select',value:f.tax?'1':'0',options:[['1','받음 (부가세 포함 금액)'],['0','없음']]}]}],v=>{
+    const y={name:v.name.trim(),amt:num(v.amt),day:Math.min(28,Math.max(1,num(v.day)||1)),cat:v.cat,party:v.party.trim(),tax:v.tax==='1',inc:true,how:'계좌'};
+    if(id)Object.assign(f,y);else db.fixed.push({id:uid(),from:ym(today()),...y});save();const n=autoFixed();toast(n?`이번 달 경비 ${n}건이 들어갔어요`:'저장했어요. 정한 날이 되면 경비로 들어가요');render()});
+  if(id){const b=document.querySelector('#dlgForm .btns');b.insertAdjacentHTML('afterbegin',`<button class="b bad" type="button" onclick="if(confirm('이 고정비를 지울까요? 이미 들어간 경비는 남아요')){document.getElementById('dlg').close('cancel');db.fixed=db.fixed.filter(x=>x.id!=='${id}');save();render()}" style="margin-right:auto">지우기</button>`)}}
+function accSettings(){const c=db.cfg;dialog('회계 설정',[{row:[{name:'vat',label:'부가세율(%)',type:'number',value:c.vat},{name:'wage',label:'시간당 인건비(원, 원가 계산용)',type:'number',value:c.wage}]},
+  {row:[{name:'payDays',label:'미수금 경고(며칠 넘으면)',type:'number',value:c.payDays},{name:'pin',label:'회계 잠금 비밀번호 (비우면 안 잠금)',type:'password',value:c.accPin}]}],v=>{
+  c.vat=v.vat===''?10:num(v.vat);c.wage=num(v.wage);c.payDays=num(v.payDays)||60;c.accPin=String(v.pin||'').trim();accOpen=true;save();render();toast(c.accPin?'회계 잠금을 걸었어요. 화면을 다시 열면 비밀번호를 물어요':'저장했어요')})}
+function accCsv(m){const rows=[['날짜','구분','거래처','적요','분류','공급가액','부가세','합계','세금계산서·영수증','결제 방법','딸린 주문','자동']];
+  ledgerOf('',m).sort((a,b)=>a.d.localeCompare(b.d)).forEach(e=>{const o=db.orders.find(x=>x.id===e.ref);rows.push([e.d,e.kind,e.party,e.memo,e.cat||'',e.sup,e.vat,tot(e),(e.kind==='입금'||e.kind==='지급')?'':(e.tax?'있음':'없음'),e.how||'',o?o.code:'',e.auto?'자동':''])});
+  download(`철판공장_회계장부_${m}.csv`,'﻿'+rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv');toast('이달 장부를 저장했어요. 세무사께 그대로 보내도 돼요')}
+setInterval(()=>{if(autoFixed()&&tab==='acc')render()},3600000);
+
 // ───────── 예시 자료 ─────────
 function seed(){
   const d=n=>{const x=new Date();x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
@@ -685,6 +807,17 @@ function seed(){
   db.orders[3].status='접수';db.jobs=db.jobs.filter(j=>j.orderId!==db.orders[3].id);
   const D=getDiary(today());D.safe=[0,1,2];db.downs.push({id:uid(),d:today(),machine:'M3',from:'',to:'',min:20,reason:'금형·공구 교체',memo:'절곡 금형 V12로 바꿈',auto:false});
   db.tv.note='이번 주 금요일 대성기계 납품 · 안전화 꼭 신어 주세요';
+  // 회계 예시 (금액은 모두 지어낸 예시예요. 실제 단가·시세가 아니에요)
+  [38000,52000,98000,61000,30000,0].forEach((c,i)=>{if(c&&db.stock[i])Object.assign(db.stock[i],{cost:c,vendor:'○○철강(예시)'})});
+  if(!num(db.cfg.wage))db.cfg.wage=15000;
+  const L=(dd,kind,party,memo,sup,o={})=>db.ledger.push({id:uid(),d:d(dd),kind,party,memo,sup,vat:o.novat?0:vatOf(sup),tax:o.tax??true,how:o.how||'계좌',cat:o.cat||'',ref:'',auto:0});
+  L(-75,'매출','한빛산업','브래킷 ㄷ자 1,200개 (예시)',3600000);L(-40,'입금','한빛산업','일부 입금',2000000,{novat:1});
+  L(-32,'매출','대성기계','제어반 외함 앞판 80개 (예시)',1520000);L(-3,'입금','대성기계','10월분 입금',1672000,{novat:1});
+  L(-12,'매출','우진테크','덕트 커버 40개 (예시)',360000,{tax:false});
+  L(-28,'매입','○○철강(예시)','SS400 철판 묶음 (예시)',2400000,{how:'외상'});L(-5,'지급','○○철강(예시)','지난달 자재값',1500000,{novat:1});
+  L(-9,'경비','△△운수(예시)','납품 운반',180000,{cat:'운반비'});L(-15,'경비','','레이저 노즐·렌즈',95000,{cat:'소모품·공구',tax:false,how:'카드'});
+  [['공장 임대료',2200000,25,'임대료','□□부동산(예시)',true],['전기료',450000,20,'전기·가스·수도','한국전력공사',true],['인터넷·전화',55000,10,'기타','',true]].forEach(([name,amt,day,cat,party,tax])=>db.fixed.push({id:uid(),name,amt,day,cat,party,tax,inc:true,how:'계좌',from:shiftM(ym(today()),-1)}));
+  autoFixed();
   save();toast('예시 자료를 넣었어요');render()}
 
 // ───────── 같이 보기 (공장 서버) ─────────
