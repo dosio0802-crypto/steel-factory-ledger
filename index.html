@@ -95,7 +95,7 @@ body.gloves .row{padding:16px 0}body.gloves label.f input,body.gloves label.f se
 </style>
 </head>
 <body>
-<header><h1>철판공장 장부</h1><button class="hbtn" id="glv" onclick="toggleGloves()">장갑 모드</button><small id="today"></small></header>
+<header><h1>철판공장 장부</h1><button class="hbtn" id="syc" style="display:none" onclick="syncInfo()"></button><button class="hbtn" id="glv" onclick="toggleGloves()">장갑 모드</button><small id="today"></small></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
@@ -112,7 +112,7 @@ let db;
 try{db = JSON.parse(localStorage.getItem(KEY)) || blankDb()}catch(e){db = blankDb()}
 function fixDb(){const b=blankDb();for(const k of ['diary','downs','tv','cfg','live'])if(db[k]==null)db[k]=b[k];for(const k in b.cfg)if(db.cfg[k]==null)db.cfg[k]=b.cfg[k]}fixDb();
 let saveTimer;
-function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('저장 공간이 꽉 찼어요. 사진을 지우거나 백업 후 정리하세요')}},150)}
+function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('저장 공간이 꽉 찼어요. 사진을 지우거나 백업 후 정리하세요')}},150);if(typeof syncSoon==='function')syncSoon()}
 function code(p){db.seq[p]=(db.seq[p]||0)+1;return p+'-'+String(db.seq[p]).padStart(4,'0')}
 const uid = () => Math.random().toString(36).slice(2,10);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -136,10 +136,10 @@ function dialog(title, fields, onOk, okText='저장'){
   const f=document.getElementById('dlgForm');
   f.innerHTML=`<h3>${esc(title)}</h3>`+fields.map(x=>{
     if(x.row) return `<div class="two">${x.row.map(fieldHtml).join('')}</div>`;
-    return fieldHtml(x)}).join('')+`<div class="btns" style="justify-content:flex-end;margin-top:6px"><button class="b" value="cancel">취소</button><button class="b key" value="ok">${okText}</button></div>`;
+    return fieldHtml(x)}).join('')+`<div class="btns" style="justify-content:flex-end;margin-top:6px"><button class="b" type="button" onclick="document.getElementById('dlg').close('cancel')">취소</button><button class="b key" value="ok">${okText}</button></div>`;
   const d=document.getElementById('dlg');
   // 누른 그 순간 값을 받아 둠(창 닫힘 신호가 늦게 와도 다음 창 값과 섞이지 않게)
-  d.onclose=null;f.onsubmit=e=>{const ok=e.submitter&&e.submitter.value==='ok';e.preventDefault();f.onsubmit=null;let v=null;if(ok){v={};new FormData(f).forEach((val,k)=>v[k]=val)}d.close(ok?'ok':'cancel');if(v)onOk(v)};
+  d.onclose=null;f.onsubmit=e=>{const ok=!e.submitter||e.submitter.value==='ok';/* 취소는 제출하지 않으므로 엔터·바코드 찍개의 엔터는 저장 */e.preventDefault();f.onsubmit=null;let v=null;if(ok){v={};new FormData(f).forEach((val,k)=>v[k]=val)}d.close(ok?'ok':'cancel');if(v)onOk(v)};
   d.returnValue='';d.showModal();
 }
 function fieldHtml(x){
@@ -223,7 +223,7 @@ VIEWS.home=()=>{
       <button class="b" onclick="exportCsv()">엑셀용 실적 저장</button>
       <button class="b bad" onclick="resetAll()">전부 지우기</button>
     </div>
-    <p class="empty" style="font-size:13px">자료는 이 기기 안에만 저장돼요. 인터넷으로 나가지 않아요. 가끔 "백업 파일 저장"을 눌러 두세요.</p>
+    <p class="empty" style="font-size:13px">${SY.on?`공장 서버(${esc(location.host)})와 같이 보는 중이에요. 자료는 이 기기와 공장 서버에 저장되고, 공장 밖 인터넷으로는 나가지 않아요.`:`자료는 이 기기 안에만 저장돼요. 인터넷으로 나가지 않아요. 가끔 "백업 파일 저장"을 눌러 두세요. 여러 기기가 같이 보려면 안 쓰는 폰이나 공장 컴퓨터에 '공장 서버'를 켜고 그 주소로 여세요.`}</p>
   </div>`;
 };
 
@@ -524,7 +524,7 @@ function exportJson(){download(`철판공장_백업_${today()}.json`,JSON.string
 function importJson(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.orders||!d.stock)throw 0;if(!confirm('지금 자료를 이 백업으로 바꿀까요?'))return;db=d;fixDb();save();render();toast('불러왔어요')}catch(e){toast('백업 파일이 아니에요')}};i.click()}
 function exportCsv(){const rows=[['시각','작업번호','공정','거래처','품목','양품','불량','입력 방법']];db.logs.forEach(l=>{const j=db.jobs.find(x=>x.id===l.jobId)||{},o=db.orders.find(x=>x.id===j.orderId)||{};rows.push([new Date(l.t).toLocaleString('ko-KR'),j.code||'',j.process||'',o.client||'',o.item||'',l.good,l.bad,l.src||''])});
   download(`철판공장_실적_${today()}.csv`,'﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv')}
-function resetAll(){if(!confirm('이 기기의 장부 자료를 전부 지울까요? 백업이 없으면 되돌릴 수 없어요'))return;db=blankDb();save();render()}
+function resetAll(){if(!confirm(SY.on?'공장 서버에 연결돼 있어요. 장부 자료를 모든 기기에서 전부 지울까요? 백업이 없으면 되돌릴 수 없어요':'이 기기의 장부 자료를 전부 지울까요? 백업이 없으면 되돌릴 수 없어요'))return;db=blankDb();save();render()}
 
 // ───────── 작업일지 (되도록 저절로 채움) ─────────
 const DSAFE=['보호구(안전화·장갑·보안경) 착용','소화기 자리·압력 확인','기계 덮개·비상정지 버튼 확인','통로 정리정돈·철판 쌓은 상태'];
@@ -687,9 +687,99 @@ function seed(){
   db.tv.note='이번 주 금요일 대성기계 납품 · 안전화 꼭 신어 주세요';
   save();toast('예시 자료를 넣었어요');render()}
 
+// ───────── 같이 보기 (공장 서버) ─────────
+// server.py가 돌고 있는 주소(예: http://192.168.0.20:8080)로 열면 저절로 켜져요.
+// 기기마다 자기 안에도 저장하고, 몇 초마다 서버와 맞춰요. 서버가 꺼져도 기기에서는 계속 쓰고, 다시 켜지면 합쳐요.
+const SY={on:false,rev:-1,baseStr:null,busy:false,soon:null,state:'off',pend:false,last:null,keyAsked:false,
+  key:localStorage.getItem(KEY+'_skey')||'',joined:localStorage.getItem(KEY+'_sjoined')==='1'};
+try{const r=localStorage.getItem(KEY+'_srev');if(r!=null)SY.rev=+r;SY.baseStr=localStorage.getItem(KEY+'_sbase')||null}catch(e){}
+const ABSENT={};
+const jstr=x=>x===undefined?undefined:JSON.stringify(x);
+const SYADD=new Set(['good','bad','qty']);
+// 세 갈래 합치기: 지난번 맞춘 자료(b) · 이 기기(m) · 서버(t)
+function merge3(b,m,t,k,add){
+  const sm=jstr(m),st=jstr(t);if(sm===st)return m;
+  const known=b!==undefined&&b!==ABSENT,kb=b!==undefined,sb=known?jstr(b):undefined;
+  if(known){if(sm===sb)return t;if(st===sb)return m}
+  if(m===undefined)return t; if(t===undefined)return m;   // 한쪽은 지웠는데 다른 쪽은 고쳤으면 고친 쪽을 살림
+  const cnt=add||SYADD.has(k);
+  if(typeof m==='number'&&typeof t==='number'&&cnt){const bn=typeof b==='number'?b:b===ABSENT?0:null;return bn==null?Math.max(m,t):m+t-bn}
+  if(Array.isArray(m)&&Array.isArray(t)){
+    const keys=a=>{const n={};return (Array.isArray(a)?a:[]).map(x=>{let q=x&&typeof x==='object'&&!Array.isArray(x)&&x.id!=null?'i:'+x.id:'v:'+JSON.stringify(x);n[q]=(n[q]||0)+1;return [q+'#'+n[q],x]})};
+    const B=new Map(keys(b)),M=new Map(keys(m)),T=new Map(keys(t)),out=[],seen=new Set();
+    const take=q=>{if(seen.has(q))return;seen.add(q);const r=merge3(B.has(q)?B.get(q):(kb?ABSENT:undefined),M.get(q),T.get(q),'',cnt);if(r!==undefined)out.push(r)};
+    T.forEach((_,q)=>take(q));M.forEach((_,q)=>take(q));return out}
+  if(m&&t&&typeof m==='object'&&typeof t==='object'&&!Array.isArray(m)&&!Array.isArray(t)){
+    const bo=known&&b&&typeof b==='object'&&!Array.isArray(b)?b:null,o={};
+    for(const q of new Set([...Object.keys(t),...Object.keys(m)])){
+      const r=merge3(bo?(q in bo?bo[q]:ABSENT):(kb?ABSENT:undefined),m[q],t[q],q,cnt||q==='counts'||q==='seq');if(r!==undefined)o[q]=r}
+    return o}
+  return m;  // 같은 칸을 양쪽에서 다르게 고쳤으면 이 기기에서 방금 한 것을 따름
+}
+// 두 기기가 동시에 새 주문·작업·재고를 만들어 번호가 겹치면, 서버에 없던 쪽 번호를 새로 매김
+function fixCodes(sdb){
+  for(const [col,p] of [['orders','O'],['jobs','W'],['stock','S']]){
+    const arr=db[col]||[];let mx=0;arr.forEach(x=>{const n=parseInt(String(x.code||'').split('-')[1],10);if(n>mx)mx=n});db.seq[p]=Math.max(db.seq[p]||0,mx);
+    const onSrv=new Set(((sdb&&sdb[col])||[]).map(x=>x.id)),seen=new Map();
+    arr.forEach(x=>{if(!x.code)return;const y=seen.get(x.code);if(!y){seen.set(x.code,x);return}
+      const fix=!onSrv.has(x.id)?x:!onSrv.has(y.id)?y:null;if(!fix)return;fix.code=code(p);seen.set(fix.code,fix);if(fix===y)seen.set(x.code,x)})}
+}
+function syncState(s){SY.state=s;const b=document.getElementById('syc');if(!b)return;b.style.display=SY.on?'':'none';
+  b.textContent=s==='ok'?'● 같이 보기':s==='lost'?'○ 서버 끊김':s==='key'?'🔒 비밀번호':'… 연결 중';b.classList.toggle('on',s==='ok')}
+function syncInfo(){if(SY.state==='key'){SY.keyAsked=false;return askKey()}
+  toast(SY.state==='ok'?`공장 서버와 맞춤 · ${SY.last?hm(SY.last):''}`:'공장 서버에 닿지 않아요. 이 기기에 저장해 두고, 다시 연결되면 합쳐요')}
+function askKey(){if(SY.keyAsked)return;SY.keyAsked=true;dialog('공장 서버 비밀번호',[{name:'k',label:SY.key?'비밀번호가 맞지 않아요. 다시 넣어 주세요':'서버를 켤 때 정한 비밀번호',value:'',req:1}],v=>{SY.key=v.k.trim();localStorage.setItem(KEY+'_skey',SY.key);SY.keyAsked=false;syncTick()},'넣기')}
+function syncSoon(){if(!SY.on||SY.soon)return;SY.soon=setTimeout(()=>{SY.soon=null;syncTick()},800)}
+function softRender(){const a=document.activeElement;if(document.getElementById('dlg').open||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&tab!=='tv')){SY.pend=true;return}SY.pend=false;render()}
+function keepBase(rev,str){SY.rev=rev;SY.baseStr=str;try{localStorage.setItem(KEY+'_srev',rev);localStorage.setItem(KEY+'_sbase',str)}catch(e){try{localStorage.removeItem(KEY+'_sbase')}catch(_){}}}
+function hasData(d){return !!(d&&((d.orders||[]).length||(d.jobs||[]).length||(d.stock||[]).length))}
+function applyServer(rev,sdb){
+  if(!sdb)return;               // 서버가 비었으면 이 기기 것을 올림
+  const sStr=JSON.stringify(sdb),local=JSON.stringify(db);
+  if(!SY.joined){
+    SY.joined=true;localStorage.setItem(KEY+'_sjoined','1');
+    if(hasData(db)&&local!==sStr){
+      if(confirm('공장 서버에 이미 장부가 있어요.\n\n[확인] 이 기기 자료는 백업 파일로 받아 두고, 서버 장부로 바꿔요.\n[취소] 이 기기 장부와 서버 장부를 하나로 합쳐요.')){exportJson();db=sdb}
+      else db=merge3(undefined,db,sdb,'',false);
+    }else db=sdb;
+  }else if(local===SY.baseStr)db=sdb;
+  else{let base;try{base=SY.baseStr?JSON.parse(SY.baseStr):undefined}catch(e){}db=merge3(base,db,sdb,'',false)}
+  fixDb();fixCodes(sdb);keepBase(rev,sStr);
+  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
+  softRender();
+}
+async function syncTick(){
+  if(!SY.on||SY.busy)return;SY.busy=true;
+  try{
+    const H={'X-Key':SY.key};
+    let r=await fetch('api/db'+(SY.joined&&SY.rev>=0&&SY.baseStr?'?since='+SY.rev:''),{headers:H,cache:'no-store'});
+    if(r.status===401){syncState('key');askKey();return}
+    if(!r.ok)throw 0;
+    let j=await r.json();
+    if(!j.same){if(j.db)applyServer(j.rev,j.db);else{SY.joined=true;localStorage.setItem(KEY+'_sjoined','1');SY.rev=j.rev}}
+    for(let k=0;k<3;k++){
+      const cur=JSON.stringify(db);if(cur===SY.baseStr)break;
+      r=await fetch('api/db',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:'{"base":'+SY.rev+',"db":'+cur+'}'});
+      if(r.status===409){j=await r.json();applyServer(j.rev,j.db);continue}
+      if(r.status===401){syncState('key');askKey();return}
+      if(!r.ok)throw 0;
+      j=await r.json();keepBase(j.rev,cur);break;
+    }
+    SY.last=new Date();syncState('ok');if(SY.pend)softRender();
+  }catch(e){syncState('lost')}
+  finally{SY.busy=false}
+}
+async function syncInit(){
+  if(!/^https?:$/.test(location.protocol))return;
+  try{const r=await fetch('api/ping',{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j||j.ok!==true)return}catch(e){return}
+  SY.on=true;syncState('wait');render();await syncTick();setInterval(syncTick,3000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTick()});
+}
+
 if(/[?#&]tv\b/.test(location.search+location.hash))tab='tv';
 render();
 checkAlarms();setInterval(checkAlarms,30000);
+syncInit();
 </script>
 </body>
 </html>
