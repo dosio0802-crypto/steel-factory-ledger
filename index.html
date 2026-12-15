@@ -95,7 +95,7 @@ body.gloves .row{padding:16px 0}body.gloves label.f input,body.gloves label.f se
 </style>
 </head>
 <body>
-<header><h1>철판공장 장부</h1><button class="hbtn" id="syc" style="display:none" onclick="syncInfo()"></button><button class="hbtn" id="glv" onclick="toggleGloves()">장갑 모드</button><small id="today"></small></header>
+<header><h1>철판공장 장부</h1><button class="hbtn" id="syc" style="display:none" onclick="syncInfo()"></button><button class="hbtn" id="rol" style="display:none" onclick="roleInfo()"></button><button class="hbtn" id="glv" onclick="toggleGloves()">장갑 모드</button><small id="today"></small></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
@@ -120,13 +120,22 @@ const num = v => Number(v)||0;
 const fmt = n => num(n).toLocaleString('ko-KR');
 const daysLeft = d => Math.round((new Date(d+'T00:00:00') - new Date(today()+'T00:00:00'))/86400000);
 const machineName = id => (db.machines.find(m=>m.id===id)||{}).name||'-';
+// ───────── 역할별 권한 (대표·회계팀·공장장·직원) ─────────
+// 공장 서버에서 권한을 켜면 서버가 역할을 알려 줘요. 서버 없이 이 기기만 쓰면 대표예요.
+// 돈 자료는 서버가 공장장·직원 기기로 아예 보내지 않아요. 아래 표는 단추를 보이고 숨기는 일만 해요.
+const PERM={money:['대표','회계팀'],order:['대표','공장장','회계팀'],orderDel:['대표'],ship:['대표','공장장'],job:['대표','공장장'],
+  stock:['대표','공장장'],stockIn:['대표','공장장','회계팀'],alarm:['대표','공장장'],admin:['대표']};
+let ROLE=localStorage.getItem(KEY+'_role')||'대표';
+const can=p=>(PERM[p]||[]).includes(ROLE);
+function need(p){if(can(p))return true;toast(`${ROLE} 권한으로는 할 수 없어요`);return false}
+const only=(p,h)=>can(p)?h:'';
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1800)}
 
 // ───────── 화면 이동 ─────────
 const TABS=[['home','▦','현황'],['orders','₩','주문'],['jobs','⚙','작업'],['diary','✎','일지'],['stock','▤','재고'],['acc','∑','회계'],['sensor','〰','센서'],['camera','◉','카메라']];
 let tab='home', sub={};
-function go(t,opt={}){stopAllMedia(t);tab=t;sub=opt;render();window.scrollTo(0,0)}
-function renderNav(){document.getElementById('nav').innerHTML=TABS.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><b>${i}</b>${l}</button>`).join('')}
+function go(t,opt={}){if(t==='acc'&&!can('money')){toast('회계는 대표·회계팀만 볼 수 있어요');t='home';opt={}}stopAllMedia(t);tab=t;sub=opt;render();window.scrollTo(0,0)}
+function renderNav(){const T=TABS.filter(t=>t[0]!=='acc'||can('money'));const n=document.getElementById('nav');n.style.gridTemplateColumns=`repeat(${T.length},1fr)`;n.innerHTML=T.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><b>${i}</b>${l}</button>`).join('')}
 let gloves=localStorage.getItem(KEY+'_gloves')==='1';
 function toggleGloves(){gloves=!gloves;localStorage.setItem(KEY+'_gloves',gloves?'1':'0');render();toast(gloves?'장갑 모드: 단추를 크게 했어요':'장갑 모드를 껐어요')}
 function render(){document.body.classList.toggle('tv',tab==='tv');document.body.classList.toggle('gloves',gloves);document.getElementById('glv').classList.toggle('on',gloves);document.getElementById('today').textContent=today()+' · 시험판';renderNav();document.getElementById('app').innerHTML=VIEWS[tab]();AFTER[tab]&&AFTER[tab]()}
@@ -162,18 +171,18 @@ function alarms(forTv){const A=[],c=db.cfg,d=today(),hide=forTv&&db.tv.hideClien
   Object.entries(db.live||{}).forEach(([m,x])=>{if(!x||!x.on||!onDay(x.last,d))return;const min=Math.floor((Date.now()-new Date(x.last))/60000);if(min>=num(c.idleMin))A.push({k:'idle:'+m,lv:'warn',m:`${machineName(m)} · 센서 켜졌는데 ${min}분째 안 셈`,go:['sensor']})});
   db.orders.filter(o=>o.status!=='출하완료'&&o.due&&daysLeft(o.due)<0).forEach(o=>A.push({k:'due:'+o.id,lv:'bad',m:`납기 ${-daysLeft(o.due)}일 지남 · ${hide?'':o.client+' '}${o.item}`,go:['orders',{open:o.id}]}));
   lowStock().forEach(s=>A.push({k:'low:'+s.id,lv:'warn',m:`재고 부족 · ${stockName(s)} ${fmt(s.qty)}${s.unit}`,go:['stock',{open:s.id}]}));
-  if(!forTv&&!db.cfg.accPin&&typeof overdue==='function')overdue().forEach(r=>A.push({k:'ar:'+r.p,lv:'warn',m:`돈 받을 날 ${r.days}일 지남 · ${r.p}`,go:['acc',{v:'미수·미지급'}]}));
+  if(!forTv&&can('money')&&!db.cfg.accPin&&typeof overdue==='function')overdue().forEach(r=>A.push({k:'ar:'+r.p,lv:'warn',m:`돈 받을 날 ${r.days}일 지남 · ${r.p}`,go:['acc',{v:'미수·미지급'}]}));
   return A}
 let ALS=[];
 function alarmGo(i){const a=ALS[i];if(a)go(a.go[0],a.go[1]||{})}
-function alarmSettings(){const c=db.cfg;dialog('이상 알람 기준',[{row:[{name:'badLimit',label:'불량률 기준(%)',type:'number',value:c.badLimit},{name:'idleMin',label:'센서 멈춤 기준(분)',type:'number',value:c.idleMin}]},{name:'sound',label:'알람 소리',type:'select',value:c.sound?'1':'0',options:[['0','끄기'],['1','켜기 (새 알람이 생기면 삐삐)']]}],v=>{c.badLimit=num(v.badLimit)||3;c.idleMin=num(v.idleMin)||10;c.sound=v.sound==='1';save();if(c.sound)beep();render()})}
+function alarmSettings(){if(!need('alarm'))return;const c=db.cfg;dialog('이상 알람 기준',[{row:[{name:'badLimit',label:'불량률 기준(%)',type:'number',value:c.badLimit},{name:'idleMin',label:'센서 멈춤 기준(분)',type:'number',value:c.idleMin}]},{name:'sound',label:'알람 소리',type:'select',value:c.sound?'1':'0',options:[['0','끄기'],['1','켜기 (새 알람이 생기면 삐삐)']]}],v=>{c.badLimit=num(v.badLimit)||3;c.idleMin=num(v.idleMin)||10;c.sound=v.sound==='1';save();if(c.sound)beep();render()})}
 let actx=null,seenAl=null;
 function beep(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume();[0,.35].forEach(s=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+s);o.stop(actx.currentTime+s+.22)})}catch(e){}}
 function checkAlarms(){const ks=new Set(alarms().map(a=>a.k));if(!seenAl){seenAl=ks;return}
   const fresh=[...ks].some(k=>!seenAl.has(k)),changed=fresh||[...seenAl].some(k=>!ks.has(k));seenAl=ks;
   if(fresh&&db.cfg.sound)beep();if(changed&&tab==='home'&&!document.getElementById('dlg').open)render()}
 function alarmCard(){const al=ALS=alarms();
-  return `<div class="card"><h2>이상 알람 ${al.length?`<span class="tag bad">${al.length}</span>`:''}<span class="sp"></span><button class="b sm" onclick="alarmSettings()">기준·소리</button></h2>
+  return `<div class="card"><h2>이상 알람 ${al.length?`<span class="tag bad">${al.length}</span>`:''}<span class="sp"></span>${only('alarm',`<button class="b sm" onclick="alarmSettings()">기준·소리</button>`)}</h2>
   ${al.length?al.map((a,i)=>`<div class="alarm ${a.lv}" onclick="alarmGo(${i})">${a.lv==='bad'?'●':'▲'} ${esc(a.m)}</div>`).join(''):'<div class="alarm ok">✓ 이상 없음</div>'}</div>`}
 
 // ───────── 시간대별 생산·불량 ─────────
@@ -198,7 +207,7 @@ VIEWS.home=()=>{
   const procs=PROCESSES.map(p=>{const js=db.jobs.filter(j=>j.process===p&&j.status!=='완료');return [p,js.length]});
   const maxP=Math.max(1,...procs.map(p=>p[1]));
   return `
-  ${db.orders.length+db.stock.length===0?`<div class="card"><h2>처음 오셨네요</h2><p class="empty">흔한 철판 가공 공장 예시 자료를 넣어 보고, 마음에 들면 지우고 실제 자료로 시작하세요.</p><button class="b key" onclick="seed()">예시 자료 넣기</button></div>`:alarmCard()}
+  ${db.orders.length+db.stock.length===0?`<div class="card"><h2>처음 오셨네요</h2><p class="empty">흔한 철판 가공 공장 예시 자료를 넣어 보고, 마음에 들면 지우고 실제 자료로 시작하세요.</p>${only('admin',`<button class="b key" onclick="seed()">예시 자료 넣기</button>`)}</div>`:alarmCard()}
   <div class="kpis">
     <div class="kpi"><div class="l">오늘 생산</div><div class="v">${fmt(good)}<small> 개</small></div></div>
     <div class="kpi"><div class="l">오늘 불량률</div><div class="v" style="color:${rate>3?'var(--bad)':'inherit'}">${rate}<small> %</small></div></div>
@@ -215,14 +224,15 @@ VIEWS.home=()=>{
   <div class="card"><h2>설정·백업</h2>
     <div class="btns">
       <button class="b key" onclick="openTv()">TV 현황판 띄우기</button>
-      <button class="b" onclick="tvSettings()">TV 설정</button>
+      ${only('admin',`<button class="b" onclick="tvSettings()">TV 설정</button>`)}
       <button class="b" onclick="go('diary')">오늘 작업일지</button>
-      <button class="b" onclick="alarmSettings()">알람 기준·소리</button>
-      <button class="b" onclick="editMachines()">기계 목록 고치기</button>
+      ${only('alarm',`<button class="b" onclick="alarmSettings()">알람 기준·소리</button>`)}
+      ${only('admin',`<button class="b" onclick="editMachines()">기계 목록 고치기</button>`)}
+      ${only('admin',SY.on?`<button class="b" onclick="rolesAdmin()">권한 관리 (대표·회계팀·공장장·직원)</button>`:'')}
       <button class="b" onclick="exportJson()">백업 파일 저장</button>
-      <button class="b" onclick="importJson()">백업 불러오기</button>
+      ${only('admin',`<button class="b" onclick="importJson()">백업 불러오기</button>`)}
       <button class="b" onclick="exportCsv()">엑셀용 실적 저장</button>
-      <button class="b bad" onclick="resetAll()">전부 지우기</button>
+      ${only('admin',`<button class="b bad" onclick="resetAll()">전부 지우기</button>`)}
     </div>
     <p class="empty" style="font-size:13px">${SY.on?`공장 서버(${esc(location.host)})와 같이 보는 중이에요. 자료는 이 기기와 공장 서버에 저장되고, 공장 밖 인터넷으로는 나가지 않아요.`:`자료는 이 기기 안에만 저장돼요. 인터넷으로 나가지 않아요. 가끔 "백업 파일 저장"을 눌러 두세요. 여러 기기가 같이 보려면 안 쓰는 폰이나 공장 컴퓨터에 '공장 서버'를 켜고 그 주소로 여세요.`}</p>
   </div>`;
@@ -233,7 +243,7 @@ VIEWS.orders=()=>{
   const q=(sub.q||'').trim();
   const list=db.orders.filter(o=>!q||[o.code,o.client,o.item].join(' ').includes(q)).sort((a,b)=>(a.status==='출하완료')-(b.status==='출하완료')||a.due.localeCompare(b.due));
   if(sub.open){const o=db.orders.find(x=>x.id===sub.open);if(o)return orderDetail(o)}
-  return `<div class="card"><h2>주문·납기 <span class="sp"></span><button class="b key sm" onclick="newOrder()">＋ 주문 받기</button></h2>
+  return `<div class="card"><h2>주문·납기 <span class="sp"></span>${only('order',`<button class="b key sm" onclick="newOrder()">＋ 주문 받기</button>`)}</h2>
   <input class="search" placeholder="거래처·품목·번호로 찾기" value="${esc(q)}" oninput="sub.q=this.value;clearTimeout(window._q);window._q=setTimeout(render,300)">
   ${list.length?list.map(o=>{const js=orderJobs(o),done=js.filter(j=>j.status==='완료').length,d=daysLeft(o.due);
    return `<div class="row" onclick="go('orders',{open:'${o.id}'})"><div class="main"><div class="t">${esc(o.client)} · ${esc(o.item)}</div><div class="s">${o.code} · ${esc(o.thick)}T ${esc(o.size)} · ${fmt(o.qty)}개 · 납기 ${o.due} · 공정 ${done}/${js.length}</div></div>${statusTag(o.status, o.status!=='출하완료'?d:null)}</div>`}).join(''):'<div class="empty">주문이 없어요</div>'}</div>`;
@@ -244,9 +254,9 @@ function orderFields(o={}){return [
   {name:'item',label:'품목',value:o.item,req:1},
   {row:[{name:'thick',label:'두께(T)',type:'number',value:o.thick},{name:'size',label:'규격(가로×세로)',value:o.size}]},
   {row:[{name:'qty',label:'수량(개)',type:'number',value:o.qty,req:1},{name:'due',label:'납기',type:'date',value:o.due||today(),req:1}]},
-  {row:[{name:'price',label:'단가(원)',type:'number',value:o.price},{name:'material',label:'재질',value:o.material||'SS400'}]},
+  {row:[...(can('money')?[{name:'price',label:'단가(원)',type:'number',value:o.price}]:[]),{name:'material',label:'재질',value:o.material||'SS400'}]},
   {name:'memo',label:'메모',type:'textarea',value:o.memo}]}
-function newOrder(){dialog('주문 받기',orderFields(),v=>{const o={id:uid(),code:code('O'),status:'접수',created:now(),...v,qty:num(v.qty),price:num(v.price)};db.orders.push(o);save();toast(o.code+' 주문을 저장했어요');go('orders',{open:o.id})})}
+function newOrder(){if(!need('order'))return;dialog('주문 받기',orderFields(),v=>{const o={id:uid(),code:code('O'),status:'접수',created:now(),...v,qty:num(v.qty),...(can('money')?{price:num(v.price)}:{})};db.orders.push(o);save();toast(o.code+' 주문을 저장했어요');go('orders',{open:o.id})})}
 function orderDetail(o){
   const js=orderJobs(o), d=daysLeft(o.due), good=js.length?Math.min(...js.map(j=>j.good)):0;
   return `<div class="card"><h2><button class="b sm" onclick="go('orders')">← 목록</button><span class="sp"></span>${statusTag(o.status,o.status!=='출하완료'?d:null)}</h2>
@@ -254,11 +264,11 @@ function orderDetail(o){
   <div class="s" style="color:var(--sub);margin:6px 0 12px">${o.code} · ${esc(o.material)} ${o.thick?esc(o.thick)+'T':''} ${esc(o.size)} · ${fmt(o.qty)}개 · 납기 ${o.due}${o.price?` · 금액 ${fmt(o.qty*o.price)}원`:''}</div>
   ${o.memo?`<div class="notice" style="background:#eef2f6;color:var(--ink)">${esc(o.memo)}</div>`:''}
   <div class="btns">
-    <button class="b key" onclick="makeJobs('${o.id}')">작업지시 만들기</button>
-    ${o.status!=='출하완료'?`<button class="b ok" onclick="ship('${o.id}')">출하 완료</button>`:''}
+    ${only('job',`<button class="b key" onclick="makeJobs('${o.id}')">작업지시 만들기</button>`)}
+    ${o.status!=='출하완료'&&can('ship')?`<button class="b ok" onclick="ship('${o.id}')">출하 완료</button>`:''}
     <button class="b" onclick="printTraveler('${o.id}')">작업지시서 인쇄</button>
-    <button class="b" onclick="editOrder('${o.id}')">고치기</button>
-    <button class="b bad" onclick="delOrder('${o.id}')">지우기</button>
+    ${only('order',`<button class="b" onclick="editOrder('${o.id}')">고치기</button>`)}
+    ${only('orderDel',`<button class="b bad" onclick="delOrder('${o.id}')">지우기</button>`)}
   </div></div>
   <div class="card"><h2>공정 진행</h2>${js.length?js.map(jobRow).join(''):'<div class="empty">작업지시가 아직 없어요</div>'}</div>
   ${stdCard(o,true)}
@@ -307,10 +317,10 @@ function printTraveler(id){const o=db.orders.find(x=>x.id===id),js=orderJobs(o).
   <h2>공정</h2><table><tr><th>공정</th><th style="width:30%">작업번호</th><th>기계</th><th>작업자</th><th>목표</th><th>양품</th><th>불량</th><th>확인</th></tr>${js.map(j=>`<tr><td><b>${j.process}</b></td><td>${barcodeSvg(j.code,30)}<div class="c">${j.code}</div></td><td>${esc(machineName(j.machine))}</td><td>${esc(j.worker||'')}</td><td>${fmt(j.plan)}</td><td></td><td></td><td></td></tr>`).join('')||'<tr><td colspan="8">작업지시가 아직 없어요</td></tr>'}</table>
   ${ins.length?`<h2>투입 자재</h2><table><tr><th>공정</th><th>자재</th><th>로트·코일</th><th>히트</th><th>수량</th></tr>${ins.map(x=>`<tr><td>${esc(x.p)}</td><td>${esc(x.name)}</td><td>${esc(x.lot||'')}</td><td>${esc(x.heat||'')}</td><td>${fmt(x.qty)}${esc(x.unit||'')}</td></tr>`).join('')}</table>`:''}
   <div class="s">작업번호 바코드를 장부 카메라 화면에 비추면 그 작업이 바로 열려요. 인쇄 ${new Date().toLocaleString('ko-KR')}</div></body></html>`);w.document.close()}
-function editOrder(id){const o=db.orders.find(x=>x.id===id);dialog('주문 고치기',orderFields(o),v=>{Object.assign(o,v,{qty:num(v.qty),price:num(v.price)});syncSale(o);save();render()})}
-function delOrder(id){if(!confirm('이 주문과 딸린 작업지시를 지울까요? 되돌릴 수 없어요'))return;db.jobs=db.jobs.filter(j=>j.orderId!==id);db.orders=db.orders.filter(o=>o.id!==id);db.ledger=db.ledger.filter(e=>!(e.id==='sale-'+id&&!e.tax));save();go('orders')}
-function ship(id){const o=db.orders.find(x=>x.id===id);const open=orderJobs(o).filter(j=>j.status!=='완료').length;if(open&&!confirm(`끝나지 않은 작업이 ${open}건 있어요. 그래도 출하 완료로 할까요?`))return;o.status='출하완료';o.shipped=now();autoSale(o);save();toast(o.price?'출하 완료 · 매출 전표를 넣었어요':'출하 완료로 바꿨어요');render()}
-function makeJobs(id){const o=db.orders.find(x=>x.id===id);
+function editOrder(id){if(!need('order'))return;const o=db.orders.find(x=>x.id===id);dialog('주문 고치기',orderFields(o),v=>{Object.assign(o,v,{qty:num(v.qty),...(can('money')?{price:num(v.price)}:{})});syncSale(o);save();render()})}
+function delOrder(id){if(!need('orderDel'))return;if(!confirm('이 주문과 딸린 작업지시를 지울까요? 되돌릴 수 없어요'))return;db.jobs=db.jobs.filter(j=>j.orderId!==id);db.orders=db.orders.filter(o=>o.id!==id);db.ledger=db.ledger.filter(e=>!(e.id==='sale-'+id&&!e.tax));save();go('orders')}
+function ship(id){if(!need('ship'))return;const o=db.orders.find(x=>x.id===id);const open=orderJobs(o).filter(j=>j.status!=='완료').length;if(open&&!confirm(`끝나지 않은 작업이 ${open}건 있어요. 그래도 출하 완료로 할까요?`))return;o.status='출하완료';o.shipped=now();if(can('money'))autoSale(o);save();toast(o.price?'출하 완료 · 매출 전표를 넣었어요':can('money')?'출하 완료로 바꿨어요':'출하 완료로 바꿨어요 · 매출 전표는 공장 서버가 넣어요');render()}
+function makeJobs(id){if(!need('job'))return;const o=db.orders.find(x=>x.id===id);
   dialog('작업지시 만들기',[
     ...PROCESSES.map((p,i)=>({name:'p_'+p,label:`${p} 공정 넣기`,type:'select',value:['절단','절곡','검사','출하'].includes(p)?'1':'0',options:[['1','넣기'],['0','빼기']]})),
     {name:'machine',label:'절단 기계',type:'select',value:'M1',options:db.machines.map(m=>[m.id,m.name])}
@@ -351,7 +361,7 @@ function jobDetail(j){const o=db.orders.find(x=>x.id===j.orderId)||{};const ph=d
   ${stdCard(o,false)}
   ${inputsCard((j.inputs||[]).map(x=>({...x,p:j.process})),`투입 자재 <span class="sp"></span><button class="b key sm" onclick="inputMat('${j.id}')">＋ 자재 투입</button>`)}
   <div class="card"><h2>설정</h2>
-   <div class="btns"><button class="b" onclick="editJob('${j.id}')">기계·작업자·목표 고치기</button><button class="b" onclick="printLabels([['${j.code}','${esc(j.process)} ${esc(o.client||'')}']])">바코드 표 인쇄</button><button class="b bad" onclick="delJob('${j.id}')">지우기</button></div>
+   <div class="btns">${only('job',`<button class="b" onclick="editJob('${j.id}')">기계·작업자·목표 고치기</button>`)}<button class="b" onclick="printLabels([['${j.code}','${esc(j.process)} ${esc(o.client||'')}']])">바코드 표 인쇄</button>${only('job',`<button class="b bad" onclick="delJob('${j.id}')">지우기</button>`)}</div>
    <div style="color:var(--sub);font-size:14px;margin-top:8px">기계 ${machineName(j.machine)} · 작업자 ${esc(j.worker||'-')}${j.start?` · 시작 ${new Date(j.start).toLocaleString('ko-KR')}`:''}${j.end?` · 완료 ${new Date(j.end).toLocaleString('ko-KR')}`:''}</div></div>
   <div class="card"><h2>최근 기록</h2>${logs.length?logs.map(l=>`<div class="row"><div class="main"><div class="s">${new Date(l.t).toLocaleString('ko-KR')} · ${l.src||'손 입력'}</div></div>${l.good?`<span class="tag ok">양품 ${l.good>0?'+':''}${l.good}</span>`:''}${l.bad?`<span class="tag bad">불량 +${l.bad}</span>`:''}</div>`).join(''):'<div class="empty">기록이 없어요</div>'}</div>
   ${ph.length?`<div class="card"><h2>불량 사진</h2><div class="photos">${ph.map(p=>`<figure><img src="${p.img}"><figcaption>${new Date(p.t).toLocaleString('ko-KR')} ${esc(p.memo||'')}</figcaption></figure>`).join('')}</div></div>`:''}`;
@@ -359,8 +369,8 @@ function jobDetail(j){const o=db.orders.find(x=>x.id===j.orderId)||{};const ph=d
 function setJob(id,s){const j=db.jobs.find(x=>x.id===id);j.status=s;if(s==='작업중'&&!j.start)j.start=now();if(s==='완료')j.end=now();save();toast(s==='완료'?'작업 완료로 바꿨어요':'작업을 시작했어요');render()}
 function addLog(id,good,bad,src){const j=db.jobs.find(x=>x.id===id);if(!j)return;j.good=Math.max(0,j.good+good);j.bad=Math.max(0,j.bad+bad);db.logs.push({t:now(),jobId:id,good,bad,src:src||'손 입력'});if(j.status==='대기'){j.status='작업중';j.start=now()}save();if(tab==='jobs')render();if(navigator.vibrate)navigator.vibrate(20)}
 function typeLog(id){dialog('숫자로 넣기',[{row:[{name:'good',label:'양품(빼려면 -)',type:'number',value:0},{name:'bad',label:'불량',type:'number',value:0}]}],v=>{addLog(id,num(v.good),num(v.bad));toast('기록했어요')})}
-function editJob(id){const j=db.jobs.find(x=>x.id===id);dialog('작업 고치기',[{name:'machine',label:'기계',type:'select',value:j.machine,options:[['','없음'],...db.machines.map(m=>[m.id,m.name])]},{name:'worker',label:'작업자',value:j.worker},{name:'plan',label:'목표 수량',type:'number',value:j.plan}],v=>{Object.assign(j,v,{plan:num(v.plan)});save();render()})}
-function delJob(id){if(!confirm('이 작업지시를 지울까요?'))return;db.jobs=db.jobs.filter(j=>j.id!==id);save();go('jobs')}
+function editJob(id){if(!need('job'))return;const j=db.jobs.find(x=>x.id===id);dialog('작업 고치기',[{name:'machine',label:'기계',type:'select',value:j.machine,options:[['','없음'],...db.machines.map(m=>[m.id,m.name])]},{name:'worker',label:'작업자',value:j.worker},{name:'plan',label:'목표 수량',type:'number',value:j.plan}],v=>{Object.assign(j,v,{plan:num(v.plan)});save();render()})}
+function delJob(id){if(!need('job'))return;if(!confirm('이 작업지시를 지울까요?'))return;db.jobs=db.jobs.filter(j=>j.id!==id);save();go('jobs')}
 
 // ───────── 재고 ─────────
 function stockName(s){return `${s.material} ${s.thick}T ${s.w}×${s.h}`}
@@ -368,7 +378,7 @@ VIEWS.stock=()=>{
   if(sub.open){const s=db.stock.find(x=>x.id===sub.open);if(s)return stockDetail(s)}
   const k=sub.k||'원자재';
   const list=db.stock.filter(s=>s.kind===k).sort((a,b)=>num(a.thick)-num(b.thick));
-  return `<div class="card"><h2>철판 재고 <span class="sp"></span><button class="b key sm" onclick="newStock()">＋ 품목</button></h2>
+  return `<div class="card"><h2>철판 재고 <span class="sp"></span>${only('stock',`<button class="b key sm" onclick="newStock()">＋ 품목</button>`)}</h2>
   <div class="seg">${['원자재','잔재','완성품'].map(x=>`<button class="${x===k?'on':''}" onclick="sub.k='${x}';render()">${x}</button>`).join('')}</div>
   ${list.length?list.map(s=>`<div class="row" onclick="go('stock',{open:'${s.id}'})"><div class="main"><div class="t">${esc(stockName(s))}</div><div class="s">${s.code} · ${esc(s.loc||'자리 없음')}</div></div><span class="tag ${s.min>0&&s.qty<=s.min?'bad':''}">${fmt(s.qty)} ${esc(s.unit)}</span></div>`).join(''):'<div class="empty">품목이 없어요</div>'}
   ${list.length?`<div class="btns" style="margin-top:10px"><button class="b" onclick="printLabels(db.stock.filter(s=>s.kind==='${k}').map(s=>[s.code,stockName(s)]))">이 목록 바코드 표 인쇄</button></div>`:''}</div>
@@ -383,16 +393,16 @@ function stockFields(s={}){return [
   {row:[{name:'qty',label:'지금 수량',type:'number',value:s.qty??0},{name:'unit',label:'단위',value:s.unit||'장'}]},
   {row:[{name:'min',label:'최소 수량(이하면 경고)',type:'number',value:s.min??0},{name:'loc',label:'놓는 자리',value:s.loc}]},
   {row:[{name:'lot',label:'로트·코일 번호',value:s.lot},{name:'heat',label:'히트 번호(밀시트)',value:s.heat}]}]}
-function newStock(){dialog('재고 품목 추가',stockFields(),v=>{const s={id:uid(),code:code('S'),...v,qty:num(v.qty),min:num(v.min)};db.stock.push(s);save();sub.k=s.kind;render()})}
+function newStock(){if(!need('stock'))return;dialog('재고 품목 추가',stockFields(),v=>{const s={id:uid(),code:code('S'),...v,qty:num(v.qty),min:num(v.min)};db.stock.push(s);save();sub.k=s.kind;render()})}
 function stockDetail(s){const mv=db.moves.filter(m=>m.stockId===s.id).slice(-10).reverse();
   return `<div class="card"><h2><button class="b sm" onclick="go('stock',{k:'${s.kind}'})">← 목록</button><span class="sp"></span><span class="tag">${s.kind}</span></h2>
   <div style="font-size:22px;font-weight:800">${esc(stockName(s))}</div><div style="color:var(--sub);margin:6px 0 12px">${s.code} · ${esc(s.loc||'자리 없음')} · 최소 ${fmt(s.min)}${esc(s.unit)}${s.lot?` · 로트 <b>${esc(s.lot)}</b>`:''}${s.heat?` · 히트 <b>${esc(s.heat)}</b>`:''}</div>
   <div class="counter" style="color:${s.min>0&&s.qty<=s.min?'var(--bad)':'inherit'}">${fmt(s.qty)}<span style="font-size:24px"> ${esc(s.unit)}</span></div>
-  <div class="two" style="margin:12px 0 8px"><button class="b ok big" onclick="move('${s.id}',1)">＋ 입고</button><button class="b bad big" onclick="move('${s.id}',-1)">－ 사용·출고</button></div>
-  <div class="btns"><button class="b" onclick="editStock('${s.id}')">고치기</button><button class="b" onclick="printLabels([['${s.code}','${esc(stockName(s))}']${s.lot?`,['${esc(s.lot)}','로트 · ${esc(stockName(s))}']`:''}])">바코드 표 인쇄</button><button class="b bad" onclick="delStock('${s.id}')">지우기</button></div></div>
+  <div class="two" style="margin:12px 0 8px">${can('stockIn')?`<button class="b ok big" onclick="move('${s.id}',1)">＋ 입고</button>`:''}<button class="b bad big" onclick="move('${s.id}',-1)">－ 사용·출고</button></div>
+  <div class="btns">${only('stock',`<button class="b" onclick="editStock('${s.id}')">고치기</button>`)}<button class="b" onclick="printLabels([['${s.code}','${esc(stockName(s))}']${s.lot?`,['${esc(s.lot)}','로트 · ${esc(stockName(s))}']`:''}])">바코드 표 인쇄</button>${only('stock',`<button class="b bad" onclick="delStock('${s.id}')">지우기</button>`)}</div></div>
   <div class="card"><h2>들고 난 기록</h2>${mv.length?mv.map(m=>`<div class="row"><div class="main"><div class="s">${new Date(m.t).toLocaleString('ko-KR')} ${esc(m.memo||'')}${m.lot?` · 로트 ${esc(m.lot)}`:''}</div></div><span class="tag ${m.delta>0?'ok':'bad'}">${m.delta>0?'+':''}${fmt(m.delta)}</span></div>`).join(''):'<div class="empty">기록이 없어요</div>'}</div>`}
-function move(id,sign){const s=db.stock.find(x=>x.id===id);
-  const f=sign>0?[{name:'n',label:`들어온 수량(${s.unit})`,type:'number',value:1,req:1},{row:[{name:'lot',label:'로트·코일 번호',value:s.lot||''},{name:'heat',label:'히트 번호(밀시트)',value:s.heat||''}]},{row:[{name:'cost',label:`단가(원/${s.unit}, 부가세 별도) · 넣으면 매입 자동`,type:'number',value:s.cost||''},{name:'vendor',label:'매입처',value:s.vendor||''}]}]
+function move(id,sign){if(sign>0&&!need('stockIn'))return;const s=db.stock.find(x=>x.id===id);
+  const f=sign>0?[{name:'n',label:`들어온 수량(${s.unit})`,type:'number',value:1,req:1},{row:[{name:'lot',label:'로트·코일 번호',value:s.lot||''},{name:'heat',label:'히트 번호(밀시트)',value:s.heat||''}]},...(can('money')?[{row:[{name:'cost',label:`단가(원/${s.unit}, 부가세 별도) · 넣으면 매입 자동`,type:'number',value:s.cost||''},{name:'vendor',label:'매입처',value:s.vendor||''}]}]:[])]
     :[{row:[{name:'n',label:`쓴 수량(${s.unit})`,type:'number',value:''},{name:'left',label:`또는 남은 수량 (지금 ${fmt(s.qty)})`,type:'number',value:''}]}];
   f.push({name:'memo',label:'메모(거래처·주문번호 등)',value:''});
   dialog(sign>0?'입고':'사용·출고',f,v=>{let d;
@@ -400,8 +410,8 @@ function move(id,sign){const s=db.stock.find(x=>x.id===id);
     if(!d){toast('수량을 넣어 주세요');return}
     if(sign>0){if(String(v.lot||'').trim())s.lot=v.lot.trim();if(String(v.heat||'').trim())s.heat=v.heat.trim();if(num(v.cost)>0){s.cost=num(v.cost);if((v.vendor||'').trim())s.vendor=v.vendor.trim();const sup=Math.round(s.cost*d);db.ledger.push({id:uid(),d:today(),kind:'매입',party:s.vendor||'(매입처 없음)',memo:`${stockName(s)} ${fmt(d)}${s.unit} 입고${s.lot?' · 로트 '+s.lot:''}`,sup,vat:vatOf(sup),tax:true,how:'외상',ref:'',stock:s.id,auto:1})}}
     s.qty=num(s.qty)+d;db.moves.push({t:now(),stockId:id,delta:d,memo:v.memo,lot:s.lot||'',heat:s.heat||''});save();toast(`${d>0?'입고':'출고'} ${Math.abs(d)}${s.unit} 기록`);render()})}
-function editStock(id){const s=db.stock.find(x=>x.id===id);dialog('재고 고치기',stockFields(s),v=>{Object.assign(s,v,{qty:num(v.qty),min:num(v.min)});save();render()})}
-function delStock(id){if(!confirm('이 품목을 지울까요?'))return;db.stock=db.stock.filter(s=>s.id!==id);save();go('stock')}
+function editStock(id){if(!need('stock'))return;const s=db.stock.find(x=>x.id===id);dialog('재고 고치기',stockFields(s),v=>{Object.assign(s,v,{qty:num(v.qty),min:num(v.min)});save();render()})}
+function delStock(id){if(!need('stock'))return;if(!confirm('이 품목을 지울까요?'))return;db.stock=db.stock.filter(s=>s.id!==id);save();go('stock')}
 
 // ───────── 바코드 (코드128) ─────────
 const C128='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
@@ -520,13 +530,13 @@ function snap(addBad){const v=document.getElementById('cv');if(!v||!v.videoWidth
   db.photos.push({t:now(),jobId,memo,img:c.toDataURL('image/jpeg',0.6)});if(addBad&&jobId)addLog(jobId,0,1,'불량 사진');save();toast(addBad&&jobId?'사진 저장, 불량 +1':'사진을 저장했어요');stopCam();go('camera',{mode:'photo',job:jobId})}
 
 // ───────── 설정·백업 ─────────
-function editMachines(){dialog('기계 목록 (한 줄에 하나)',[{name:'list',label:'기계 이름',type:'textarea',value:db.machines.map(m=>m.name).join('\n')}],v=>{const names=v.list.split('\n').map(s=>s.trim()).filter(Boolean);db.machines=names.map((n,i)=>({id:(db.machines.find(m=>m.name===n)||{}).id||'M'+(Date.now()%100000)+i,name:n}));save();render()})}
+function editMachines(){if(!need('admin'))return;dialog('기계 목록 (한 줄에 하나)',[{name:'list',label:'기계 이름',type:'textarea',value:db.machines.map(m=>m.name).join('\n')}],v=>{const names=v.list.split('\n').map(s=>s.trim()).filter(Boolean);db.machines=names.map((n,i)=>({id:(db.machines.find(m=>m.name===n)||{}).id||'M'+(Date.now()%100000)+i,name:n}));save();render()})}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function exportJson(){download(`철판공장_백업_${today()}.json`,JSON.stringify(db),'application/json');toast('백업 파일을 저장했어요')}
-function importJson(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.orders||!d.stock)throw 0;if(!confirm('지금 자료를 이 백업으로 바꿀까요?'))return;db=d;fixDb();save();render();toast('불러왔어요')}catch(e){toast('백업 파일이 아니에요')}};i.click()}
+function importJson(){if(!need('admin'))return;const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!d.orders||!d.stock)throw 0;if(!confirm('지금 자료를 이 백업으로 바꿀까요?'))return;db=d;fixDb();save();render();toast('불러왔어요')}catch(e){toast('백업 파일이 아니에요')}};i.click()}
 function exportCsv(){const rows=[['시각','작업번호','공정','거래처','품목','양품','불량','입력 방법']];db.logs.forEach(l=>{const j=db.jobs.find(x=>x.id===l.jobId)||{},o=db.orders.find(x=>x.id===j.orderId)||{};rows.push([new Date(l.t).toLocaleString('ko-KR'),j.code||'',j.process||'',o.client||'',o.item||'',l.good,l.bad,l.src||''])});
   download(`철판공장_실적_${today()}.csv`,'﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv')}
-function resetAll(){if(!confirm(SY.on?'공장 서버에 연결돼 있어요. 장부 자료를 모든 기기에서 전부 지울까요? 백업이 없으면 되돌릴 수 없어요':'이 기기의 장부 자료를 전부 지울까요? 백업이 없으면 되돌릴 수 없어요'))return;db=blankDb();save();render()}
+function resetAll(){if(!need('admin'))return;if(!confirm(SY.on?'공장 서버에 연결돼 있어요. 장부 자료를 모든 기기에서 전부 지울까요? 백업이 없으면 되돌릴 수 없어요':'이 기기의 장부 자료를 전부 지울까요? 백업이 없으면 되돌릴 수 없어요'))return;db=blankDb();save();render()}
 
 // ───────── 작업일지 (되도록 저절로 채움) ─────────
 const DSAFE=['보호구(안전화·장갑·보안경) 착용','소화기 자리·압력 확인','기계 덮개·비상정지 버튼 확인','통로 정리정돈·철판 쌓은 상태'];
@@ -657,7 +667,7 @@ VIEWS.tv=()=>{
 };
 function openTv(){go('tv');try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}catch(e){}}
 function exitTv(){try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}go('home')}
-function tvSettings(){dialog('TV 현황판 설정',[{name:'note',label:'TV에 띄울 공지 한 줄',value:db.tv.note},{name:'hide',label:'거래처 이름',type:'select',value:db.tv.hideClient?'1':'0',options:[['1','숨기기 (품목만)'],['0','보이기']]}],v=>{db.tv.note=v.note.trim();db.tv.hideClient=v.hide==='1';save();render()})}
+function tvSettings(){if(!need('admin'))return;dialog('TV 현황판 설정',[{name:'note',label:'TV에 띄울 공지 한 줄',value:db.tv.note},{name:'hide',label:'거래처 이름',type:'select',value:db.tv.hideClient?'1':'0',options:[['1','숨기기 (품목만)'],['0','보이기']]}],v=>{db.tv.note=v.note.trim();db.tv.hideClient=v.hide==='1';save();render()})}
 // 같은 기기의 다른 창(TV용 창)에서 고친 자료를 바로 따라감
 window.addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{db=JSON.parse(e.newValue);fixDb();if(tab==='tv'||!document.getElementById('dlg').open)render()}catch(err){}});
 setInterval(()=>{if(tab!=='tv')return;const c=document.getElementById('tvclock');if(c)c.textContent=hm(new Date())},1000);
@@ -672,7 +682,7 @@ const ACCK=['매출','매입','경비','입금','지급'];
 const EXPCAT=['인건비','전기·가스·수도','임대료','소모품·공구','외주 가공','운반비','수리·유지','보험·세금','식대·복리','기타'];
 const vatOf=s=>Math.round(num(s)*num(db.cfg.vat)/100);
 const tot=e=>num(e.sup)+num(e.vat);
-function accLocked(){return !!db.cfg.accPin&&!accOpen}
+function accLocked(){return !can('money')||(!!db.cfg.accPin&&!accOpen)}
 function ledgerOf(k,m){return db.ledger.filter(e=>(!k||e.kind===k)&&(!m||ym(e.d)===m))}
 function autoSale(o){if(!o.price){toast('단가가 없어 매출 전표는 만들지 않았어요. 회계에서 직접 넣어 주세요');return}
   const id='sale-'+o.id;if(db.ledger.some(e=>e.id===id))return;
@@ -711,6 +721,7 @@ function costCard(o){if(accLocked()||!o.price)return '';const c=orderCost(o);
 function money(n){n=Math.round(num(n));const a=Math.abs(n);return (n<0?'-':'')+(a>=1e8?(a/1e8).toFixed(a>=1e9?0:1)+'억':a>=1e4?fmt(Math.round(a/1e4))+'만':fmt(a))}
 
 VIEWS.acc=()=>{
+  if(!can('money'))return `<div class="card"><h2>회계</h2><p class="empty">회계는 대표·회계팀만 볼 수 있어요.</p></div>`;
   if(accLocked())return `<div class="card"><h2>회계</h2><p class="empty">회계는 잠가 두었어요. 비밀번호를 넣어 주세요.</p><div class="two"><input class="search" id="apin" type="password" inputmode="numeric" placeholder="회계 비밀번호" onkeydown="if(event.key==='Enter')accUnlock()" style="margin:0"><button class="b key" onclick="accUnlock()">열기</button></div></div>`;
   autoFixed();
   const v=sub.v||'요약',m=sub.m||ym(today());
@@ -784,7 +795,7 @@ function accCsv(m){const rows=[['날짜','구분','거래처','적요','분류',
 setInterval(()=>{if(autoFixed()&&tab==='acc')render()},3600000);
 
 // ───────── 예시 자료 ─────────
-function seed(){
+function seed(){if(!need('admin'))return;
   const d=n=>{const x=new Date();x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
   [['SS400',1.6,1219,2438,42,20,'A열 1단'],['SS400',2.3,1219,2438,8,15,'A열 2단'],['SS400',3.2,1524,3048,25,10,'B열'],['SUS304',1.2,1219,2438,12,5,'C열'],['EGI',1.0,1219,2438,30,10,'C열 2단']].forEach(([m,t,w,h,q,mn,l])=>db.stock.push({id:uid(),code:code('S'),kind:'원자재',material:m,thick:t,w,h,qty:q,unit:'장',min:mn,loc:l}));
   [['C24-1107','H4K2215'],['C24-1031','H4J9902'],['C24-1112','H4K3018'],['S24-0920','SH-55812'],['E24-1101','EG-20031']].forEach(([lot,heat],i)=>Object.assign(db.stock[i],{lot,heat}));
@@ -823,8 +834,8 @@ function seed(){
 // ───────── 같이 보기 (공장 서버) ─────────
 // server.py가 돌고 있는 주소(예: http://192.168.0.20:8080)로 열면 저절로 켜져요.
 // 기기마다 자기 안에도 저장하고, 몇 초마다 서버와 맞춰요. 서버가 꺼져도 기기에서는 계속 쓰고, 다시 켜지면 합쳐요.
-const SY={on:false,rev:-1,baseStr:null,busy:false,soon:null,state:'off',pend:false,last:null,keyAsked:false,
-  key:localStorage.getItem(KEY+'_skey')||'',joined:localStorage.getItem(KEY+'_sjoined')==='1'};
+const SY={on:false,rev:-1,baseStr:null,busy:false,soon:null,state:'off',pend:false,last:null,keyAsked:false,roles:false,pinAsked:false,
+  key:localStorage.getItem(KEY+'_skey')||'',pin:localStorage.getItem(KEY+'_pin')||'',joined:localStorage.getItem(KEY+'_sjoined')==='1'};
 try{const r=localStorage.getItem(KEY+'_srev');if(r!=null)SY.rev=+r;SY.baseStr=localStorage.getItem(KEY+'_sbase')||null}catch(e){}
 const ABSENT={};
 const jstr=x=>x===undefined?undefined:JSON.stringify(x);
@@ -857,9 +868,34 @@ function fixCodes(sdb){
     arr.forEach(x=>{if(!x.code)return;const y=seen.get(x.code);if(!y){seen.set(x.code,x);return}
       const fix=!onSrv.has(x.id)?x:!onSrv.has(y.id)?y:null;if(!fix)return;fix.code=code(p);seen.set(fix.code,fix);if(fix===y)seen.set(x.code,x)})}
 }
-function syncState(s){SY.state=s;const b=document.getElementById('syc');if(!b)return;b.style.display=SY.on?'':'none';
-  b.textContent=s==='ok'?'● 같이 보기':s==='lost'?'○ 서버 끊김':s==='key'?'🔒 비밀번호':'… 연결 중';b.classList.toggle('on',s==='ok')}
-function syncInfo(){if(SY.state==='key'){SY.keyAsked=false;return askKey()}
+function syncState(s){SY.state=s;const r=document.getElementById('rol');if(r){r.style.display=SY.on&&SY.roles?'':'none';r.textContent='👤 '+(s==='pin'?'PIN 넣기':ROLE)}
+  const b=document.getElementById('syc');if(!b)return;b.style.display=SY.on?'':'none';
+  b.textContent=s==='ok'?'● 같이 보기':s==='lost'?'○ 서버 끊김':s==='key'?'🔒 비밀번호':s==='pin'?'🔒 PIN':'… 연결 중';b.classList.toggle('on',s==='ok')}
+// 돈 자료를 못 보는 역할이면 이 기기 안에 남은 돈 자료도 지움(서버가 주는 모양과 똑같이)
+function stripLocal(){db.ledger=[];db.fixed=[];(db.orders||[]).forEach(o=>delete o.price);(db.stock||[]).forEach(x=>{delete x.cost;delete x.vendor});
+  (db.jobs||[]).forEach(j=>(j.inputs||[]).forEach(x=>delete x.cost));Object.assign(db.cfg,{vat:10,wage:0,payDays:60,accPin:''});
+  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+function setRole(r){if(!['대표','회계팀','공장장','직원'].includes(r))return;const ch=r!==ROLE;ROLE=r;
+  if(SY.roles)localStorage.setItem(KEY+'_role',r);else localStorage.removeItem(KEY+'_role');
+  if(!can('money'))stripLocal();if(ch){if(tab==='acc'&&!can('money'))tab='home';toast(`${r} 권한으로 바꿨어요`);softRender()}syncState(SY.state)}
+function askPin(msg){if(SY.pinAsked)return;SY.pinAsked=true;dialog('누가 쓰나요?',[{name:'p',label:msg||'이 기기를 쓰는 분의 PIN (대표·회계팀·공장장·직원 중 받은 것)',type:'password',value:'',req:1}],v=>{
+  SY.pin=v.p.trim();localStorage.setItem(KEY+'_pin',SY.pin);SY.pinAsked=false;syncTick()},'넣기');
+  document.getElementById('dlg').addEventListener('close',()=>{SY.pinAsked=false},{once:true})}
+function roleInfo(){if(!SY.roles)return;askPin(`지금은 ${ROLE}(으)로 쓰고 있어요. 다른 분이 쓰려면 그분 PIN을 넣어 주세요`)}
+function rolesAdmin(){if(!need('admin'))return;if(!SY.on){toast('권한은 공장 서버로 같이 볼 때만 쓸 수 있어요');return}
+  const first=!SY.roles,h=first?'숫자 4~8자리 · 비우면 이 역할은 안 씀':'비우면 그대로 · 0을 넣으면 이 역할을 끔';
+  dialog('권한 관리 · 역할별 PIN',[{name:'대표',label:first?'대표 PIN (꼭 넣기 · 잊으면 서버 기기에서 data/roles.json을 지우면 처음으로)':'대표 PIN (비우면 그대로)',type:'tel',value:'',req:first?1:0},
+    {name:'회계팀',label:'회계팀 PIN · 돈·회계 보기, 주문·입고 · '+h,type:'tel',value:''},
+    {name:'공장장',label:'공장장 PIN · 주문·작업지시·출하·재고, 돈은 못 봄 · '+h,type:'tel',value:''},
+    {name:'직원',label:'직원 PIN · 실적·투입·사용 출고·일지만, TV도 이것으로 · '+h,type:'tel',value:''}],async v=>{
+    try{const r=await fetch('api/roles',{method:'POST',headers:{'X-Key':SY.key,'X-Pin':SY.pin,'Content-Type':'application/json'},body:JSON.stringify({pins:v})});
+      const j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||'권한을 못 바꿨어요');return}
+      if(String(v['대표']||'').trim()){SY.pin=String(v['대표']).trim();localStorage.setItem(KEY+'_pin',SY.pin)}
+      SY.roles=true;toast('권한을 정했어요: '+(j.set||[]).join(' · '));syncTick();render()}catch(e){toast('공장 서버에 닿지 않아요')}},'정하기')}
+async function denied(r){let j={};try{j=await r.json()}catch(e){}
+  if(j.need_pin){SY.roles=true;if(ROLE!=='직원'){ROLE='직원';if(tab==='acc')tab='home';softRender()}syncState('pin');askPin(j.wait?'PIN을 여러 번 틀려서 1분 동안 막혔어요. 잠시 뒤 다시 넣어 주세요':SY.pin?'PIN이 맞지 않아요. 다시 넣어 주세요':undefined)}
+  else{syncState('key');askKey()}}
+function syncInfo(){if(SY.state==='key'){SY.keyAsked=false;return askKey()}if(SY.state==='pin'){SY.pinAsked=false;return askPin()}
   toast(SY.state==='ok'?`공장 서버와 맞춤 · ${SY.last?hm(SY.last):''}`:'공장 서버에 닿지 않아요. 이 기기에 저장해 두고, 다시 연결되면 합쳐요')}
 function askKey(){if(SY.keyAsked)return;SY.keyAsked=true;dialog('공장 서버 비밀번호',[{name:'k',label:SY.key?'비밀번호가 맞지 않아요. 다시 넣어 주세요':'서버를 켤 때 정한 비밀번호',value:'',req:1}],v=>{SY.key=v.k.trim();localStorage.setItem(KEY+'_skey',SY.key);SY.keyAsked=false;syncTick()},'넣기')}
 function syncSoon(){if(!SY.on||SY.soon)return;SY.soon=setTimeout(()=>{SY.soon=null;syncTick()},800)}
@@ -884,17 +920,18 @@ function applyServer(rev,sdb){
 async function syncTick(){
   if(!SY.on||SY.busy)return;SY.busy=true;
   try{
-    const H={'X-Key':SY.key};
+    const H={'X-Key':SY.key,'X-Pin':SY.pin};
     let r=await fetch('api/db'+(SY.joined&&SY.rev>=0&&SY.baseStr?'?since='+SY.rev:''),{headers:H,cache:'no-store'});
-    if(r.status===401){syncState('key');askKey();return}
+    if(r.status===401){await denied(r);return}
     if(!r.ok)throw 0;
     let j=await r.json();
+    if(j.role)setRole(j.role);
     if(!j.same){if(j.db)applyServer(j.rev,j.db);else{SY.joined=true;localStorage.setItem(KEY+'_sjoined','1');SY.rev=j.rev}}
     for(let k=0;k<3;k++){
       const cur=JSON.stringify(db);if(cur===SY.baseStr)break;
       r=await fetch('api/db',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:'{"base":'+SY.rev+',"db":'+cur+'}'});
       if(r.status===409){j=await r.json();applyServer(j.rev,j.db);continue}
-      if(r.status===401){syncState('key');askKey();return}
+      if(r.status===401){await denied(r);return}
       if(!r.ok)throw 0;
       j=await r.json();keepBase(j.rev,cur);break;
     }
@@ -904,7 +941,7 @@ async function syncTick(){
 }
 async function syncInit(){
   if(!/^https?:$/.test(location.protocol))return;
-  try{const r=await fetch('api/ping',{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j||j.ok!==true)return}catch(e){return}
+  try{const r=await fetch('api/ping',{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j||j.ok!==true)return;SY.roles=!!j.roles;if(!SY.roles)setRole('대표');else if(!localStorage.getItem(KEY+'_role'))ROLE='직원'}catch(e){return}
   SY.on=true;syncState('wait');render();await syncTick();setInterval(syncTick,3000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTick()});
 }
